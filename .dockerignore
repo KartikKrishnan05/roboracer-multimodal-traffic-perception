@@ -1,0 +1,8 @@
+.git
+data
+results
+checkpoints
+**/__pycache__
+*.npy
+*.pth
+*.pt

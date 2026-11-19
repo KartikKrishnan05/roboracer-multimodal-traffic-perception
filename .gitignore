@@ -1,0 +1,12 @@
+data/
+results/
+checkpoints/
+*.npy
+*.pth
+*.pt
+*.bin
+*.zip
+*.bag
+*.mcap
+__pycache__/
+.DS_Store
