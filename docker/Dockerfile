@@ -35,10 +35,11 @@ RUN git clone --depth 1 https://github.com/DepthAnything/Depth-Anything-V2.git \
     && for r in */; do echo "$r $(git -C $r rev-parse HEAD)"; done > /opt/repos/VERSIONS.txt \
     && cat /opt/repos/VERSIONS.txt
 
-# UniDepth + ZipDepth: install their requirements WITHOUT torch/torchvision/xformers/triton (keep NVIDIA's Thor builds),
+# UniDepth + ZipDepth: install their requirements WITHOUT torch/torchvision/xformers/triton/numpy (keep NVIDIA's Thor builds;
+# the container's torch is built against numpy 1.26, UniDepth asks for numpy>=2), and without gradio/opencv-python (demo only / headless used),
 # then the packages themselves with --no-deps. xformers is optional for UniDepth (slower without it).
-RUN for r in UniDepth ZipDepth; do \
-        grep -viE '^(torch|torchvision|torchaudio|xformers|triton)([<>=~ ].*)?$' /opt/repos/$r/requirements.txt > /tmp/req_$r.txt; \
+RUN set -e; for r in UniDepth ZipDepth; do \
+        grep -viE '^(torch|torchvision|torchaudio|xformers|triton|numpy|gradio|opencv-python)([<>=~ \[].*)?$' /opt/repos/$r/requirements.txt > /tmp/req_$r.txt; \
         pip install -r /tmp/req_$r.txt && pip install --no-deps -e /opt/repos/$r; \
     done \
     && python -c "import unidepth, torch; print('unidepth ok, torch', torch.__version__)"
