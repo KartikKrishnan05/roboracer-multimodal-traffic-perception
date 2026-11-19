@@ -2,6 +2,14 @@
 
 Code for Kartik Krishnan's bachelor thesis (TUM AVS). Experiment guide: `docs/experiment-01-depth-and-3d.md` in the thesis repo.
 
+## Rules for all code on the Jetson Thor
+
+- **Slurm for heavy runs** (lab Slurm guide): anything longer than a few minutes goes through `sbatch`/`srun`; `./scripts/run.sh` only for short tests, debugging, looking at results. Job names start with `kartik-`, request honest `--cpus-per-task`/`--mem`/`--time`, `--nice=100` if it can wait, only cancel own `kartik-` jobs. Every new experiment gets a job script next to its run script (no `-it` in batch jobs, log via `#SBATCH --output`). Setup (checked 2026-11-19 with `sinfo`/`scontrol`): one partition `main` (default, no time limit, node avs-jetson-thor1, 14 CPUs, 125 GB). No GPU gres/shards configured and no `debug` partition (differs from the lab guide), so no `--gres` line until the admin adds shards. Docker containers escape the job's cgroup, so pass the same limits to docker (`--cpus`, `--memory`). Template: `scripts/exp01.sbatch` in the code repo.
+- **Docker only**, image `kartik/perception` from the NGC PyTorch base (aarch64, Thor). Never pip-install torch/torchvision/numpy over NVIDIA's builds: filter them (and xformers/triton) out of third-party requirements, install packages with `--no-deps` (numpy 1.26 pin, see 2026-11-19 build fix).
+- **Shared account `avs_jetson`:** only use `~/kartik/` (code, data, checkpoints, results, .cache).
+- **Code repo:** `roboracer-multimodal-traffic-perception` (GitHub `origin`). Sync to the Thor with `git pull` there before building.
+- FPS measured on the Thor is not FPS on the car's Orin Nano; measure deployment speed on the car.
+
 ## Jetson Thor quickstart (everything runs in Docker)
 
 Folders on the Jetson (shared account `avs_jetson`, only use `~/kartik`):
