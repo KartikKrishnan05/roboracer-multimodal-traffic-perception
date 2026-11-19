@@ -59,7 +59,7 @@ def read_labels(kitti, fid, classes=("Car", "Pedestrian", "Cyclist")):
             x, y, z = map(float, p[11:14])          # bottom centre, rectified cam coords
             objs.append(dict(cls=p[0], trunc=float(p[1]), occ=int(p[2]),
                              box=np.array(list(map(float, p[4:8]))),
-                             center=np.array([x, y - h / 2.0, z]), dims=(h, w, l)))
+                             center=np.array([x, y - h / 2.0, z]), dims=(h, w, l), ry=float(p[14])))
     return objs
 
 
@@ -67,3 +67,27 @@ def backproject(u, v, z, P2):
     fx, fy, cx, cy = P2[0, 0], P2[1, 1], P2[0, 2], P2[1, 2]
     tx, ty = P2[0, 3] / fx, P2[1, 3] / fy
     return np.array([(u - cx) * z / fx - tx, (v - cy) * z / fy - ty, z])
+
+
+def box_surface_depth(obj, P2, us, vs):
+    """Render the labelled 3D box as a depth image (added 2026-11-19).
+
+    For pixels (us, vs) cast camera rays and intersect them with the cuboid (slab method).
+    Returns z (rectified camera depth, metres) of the first hit per pixel, NaN where the ray misses the box.
+    Ray model matches backproject(): point(z) = o + z * d with o = (-tx, -ty, 0), d = ((u-cx)/fx, (v-cy)/fy, 1).
+    """
+    fx, fy, cx, cy = P2[0, 0], P2[1, 1], P2[0, 2], P2[1, 2]
+    o = np.array([-P2[0, 3] / fx, -P2[1, 3] / fy, 0.0])
+    d = np.stack([(us - cx) / fx, (vs - cy) / fy, np.ones_like(us, dtype=float)], -1)   # N x 3
+    h, w, l = obj["dims"]; c, ry = obj["center"], obj["ry"]
+    cr, sr = np.cos(ry), np.sin(ry)
+    R = np.array([[cr, 0, sr], [0, 1, 0], [-sr, 0, cr]])     # object -> camera (KITTI rotation_y)
+    ol = R.T @ (o - c)                                     # ray origin in box frame
+    dl = d @ R                                             # = (R.T @ d.T).T
+    half = np.array([l / 2, h / 2, w / 2])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t1 = (-half - ol) / dl; t2 = (half - ol) / dl
+    tmin = np.nanmax(np.minimum(t1, t2), axis=1); tmax = np.nanmin(np.maximum(t1, t2), axis=1)
+    hit = (tmax >= tmin) & (tmax > 0)
+    z = np.where(hit, np.maximum(tmin, 0), np.nan)        # t equals camera z because d_z = 1
+    return z

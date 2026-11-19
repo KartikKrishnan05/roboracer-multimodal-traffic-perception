@@ -8,7 +8,7 @@
 # Usage: ./scripts/download_kitti.sh            camera only (left image, calib, labels, ~12 GB)
 #        ./scripts/download_kitti.sh stereo     + right image (~12 GB more)
 #        ./scripts/download_kitti.sh all        + LiDAR (~29 GB more)
-set -euo pipefail
+set -euo pipefail 
 KITTI_URL=${KITTI_URL:-https://s3.eu-central-1.amazonaws.com/avg-kitti}
 DEST=${DEST:-$HOME/kartik/data/kitti}
 MODE=${1:-camera}
@@ -16,7 +16,8 @@ FILES="data_object_calib.zip data_object_label_2.zip data_object_image_2.zip"
 [ "$MODE" = stereo ] || [ "$MODE" = all ] && FILES="$FILES data_object_image_3.zip"
 [ "$MODE" = all ] && FILES="$FILES data_object_velodyne.zip"
 
-mkdir -p "$DEST/zips" && cd "$DEST"
+mkdir -p "$DEST/zips"          # separate lines so set -e stops on failure
+cd "$DEST"
 df -h "$DEST"
 for f in $FILES; do
   wget -c -O "zips/$f" "$KITTI_URL/$f"     # -c resumes interrupted downloads
