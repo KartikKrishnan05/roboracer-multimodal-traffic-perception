@@ -15,6 +15,7 @@ ap.add_argument("--repo", required=True); ap.add_argument("--ckpt", required=Tru
 ap.add_argument("--input_size", type=int, default=384)
 ap.add_argument("--kitti", required=True); ap.add_argument("--split", required=True)
 ap.add_argument("--calib_split", required=True, help="train.txt (never val)")
+ap.add_argument("--calib_kitti", default=None, help="KITTI root for calibration (default: --kitti); set when --kitti is a non-KITTI image set")
 ap.add_argument("--n_calib", type=int, default=300); ap.add_argument("--max_frames", type=int, default=0)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
@@ -23,7 +24,7 @@ a = ap.parse_args()
 _pred = None
 
 
-def run_cli(ids, out_dir):
+def run_cli(ids, out_dir, root=None):
     """Per-image inference with ZipDepth's DepthInference.predict_image (model loaded once).
     The repo CLI (predict_batch) uses prefetch/writer threads; on the Thor its raw outputs did not match
     their file names (checked 2026-11-20 by correlation with UniDepth), so it is not used any more."""
@@ -35,7 +36,7 @@ def run_cli(ids, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     raw, t = {}, time.time()
     for k, i in enumerate(ids):
-        d, _ = _pred.predict_image(os.path.join(a.kitti, "image_2", i + ".png"),
+        d, _ = _pred.predict_image(os.path.join(root or a.kitti, "image_2", i + ".png"),
                                    output_path=os.path.join(out_dir, i + "_depth.jpg"), save_raw=False, verbose=False)
         f = os.path.join(out_dir, i + "_depth.npy"); np.save(f, np.asarray(d, dtype=np.float32).copy()); raw[i] = f
         if k % 500 == 0: print(f"zipdepth {k}/{len(ids)}", flush=True)
@@ -56,13 +57,14 @@ def load(f, shape):
 
 
 import cv2  # noqa: E402
+CK = a.calib_kitti or a.kitti
 calib_ids = read_split(a.calib_split)[:a.n_calib]
-raw_c, _ = run_cli(calib_ids, os.path.join(a.out, "_raw_calib"))
+raw_c, _ = run_cli(calib_ids, os.path.join(a.out, "_raw_calib"), CK)
 r, z = [], []
 for i in calib_ids:
-    shape = cv2.imread(os.path.join(a.kitti, "image_2", i + ".png"), cv2.IMREAD_GRAYSCALE).shape
+    shape = cv2.imread(os.path.join(CK, "image_2", i + ".png"), cv2.IMREAD_GRAYSCALE).shape
     d = load(raw_c[i], shape)
-    for o in read_labels(a.kitti, i):
+    for o in read_labels(CK, i):
         if o["trunc"] <= 0.5 and o["occ"] <= 1 and o["center"][2] <= 80:
             v = box_med(d, o["box"])
             if np.isfinite(v): r.append(v); z.append(o["center"][2])
