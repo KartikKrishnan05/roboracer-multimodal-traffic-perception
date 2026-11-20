@@ -13,7 +13,7 @@ Usage (inside the container):
      --boxes /results/yolo --method unidepth=/results/depth_mono_unidepth --method stereo=/results/depth_stereo_raft \
      --out /results/vis
 Selection modes (added 2026-11-20), both scan the whole split first:
-  --worst 50 [--rank_method unidepth]   -> <out>/worst/       50 frames with the largest single-object |error|
+  --worst 50 [--rank_method all|<name>] -> <out>/worst_<method>/  per method: 50 frames with its largest object |error|
   --random_per_class 50 [--seed 0]      -> <out>/random_<Class>/  50 random frames containing that class
 """
 import argparse, os
@@ -28,7 +28,7 @@ ap.add_argument("--n", type=int, default=10, help="first N frames of the split")
 ap.add_argument("--boxes", default=None); ap.add_argument("--method", action="append", default=[])
 ap.add_argument("--iou", type=float, default=0.5)
 ap.add_argument("--worst", type=int, default=0, help="render the N frames with the largest object |err|")
-ap.add_argument("--rank_method", default=None, help="method used for ranking worst frames (default: first --method)")
+ap.add_argument("--rank_method", default=None, help="method to rank worst frames by; default/all = one worst_<method> folder per method")
 ap.add_argument("--random_per_class", type=int, default=0, help="render N random frames per class")
 ap.add_argument("--seed", type=int, default=0)
 a = ap.parse_args()
@@ -130,20 +130,21 @@ if not (a.worst or a.random_per_class):
     os.makedirs(a.out, exist_ok=True)
     for fid in (a.frames or all_ids[:a.n]): render(fid, a.out)
 else:
-    rm = a.rank_method or next(iter(methods))
-    worst, by_cls = [], {}
+    rms = list(methods) if a.rank_method in (None, "all") else [a.rank_method]
+    worst, by_cls = {m: [] for m in rms}, {}
     for k, fid in enumerate(all_ids):  # cheap scan: no plotting
         *_, rows = analyse(fid)
         for gi, o, gt_s, e in rows:
             by_cls.setdefault(o["cls"], set()).add(fid)
-            if np.isfinite(gt_s) and np.isfinite(e.get(rm, np.nan)):
-                worst.append((abs(e[rm] - gt_s), fid, gi, o["cls"], gt_s, e[rm]))
+            for rm in rms:
+                if np.isfinite(gt_s) and np.isfinite(e.get(rm, np.nan)):
+                    worst[rm].append((abs(e[rm] - gt_s), fid, gi, o["cls"], gt_s, e[rm]))
         if k % 500 == 0: print(f"scanned {k}/{len(all_ids)}")
-    if a.worst:
-        out = os.path.join(a.out, "worst"); os.makedirs(out, exist_ok=True)
+    for rm in (rms if a.worst else []):
+        out = os.path.join(a.out, f"worst_{rm}"); os.makedirs(out, exist_ok=True)
         seen, log = set(), open(os.path.join(out, "worst.txt"), "w")
         log.write(f"rank frame obj class true_m {rm}_m abs_err_m  (ranked by {rm})\n")
-        for err, fid, gi, c, g, e in sorted(worst, reverse=True):
+        for err, fid, gi, c, g, e in sorted(worst[rm], reverse=True):
             if fid in seen: continue
             seen.add(fid); log.write(f"{len(seen)} {fid} #{gi} {c} {g:.2f} {e:.2f} {err:.2f}\n")
             render(fid, out, f"WORST #{len(seen)}: object #{gi} {c}, true {g:.1f} m, {rm} {e:.1f} m (|err| {err:.1f} m)")
