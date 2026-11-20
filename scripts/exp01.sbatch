@@ -19,7 +19,7 @@ B=$HOME/kartik
 echo "job $SLURM_JOB_ID on $(hostname), commit $(git rev-parse --short HEAD)"
 docker run --rm --runtime nvidia --gpus all --cpus=8 --memory=48g --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
   --name "kartik-exp01-$SLURM_JOB_ID" \
-  -e MAX_FRAMES="${MAX_FRAMES:-0}" -e ENC="${ENC:-vitl}" -e CAMERA_ONLY="${CAMERA_ONLY:-1}" \
+  -e MAX_FRAMES="${MAX_FRAMES:-0}" -e ENC="${ENC:-vitl}" -e CAMERA_ONLY="${CAMERA_ONLY:-1}" -e ONLY_ZIPDEPTH="${ONLY_ZIPDEPTH:-0}" \
   -v "$PWD":/workspace/code -v $B/data:/data -v $B/checkpoints:/checkpoints \
   -v $B/results:/results -v $B/.cache:/root/.cache \
   kartik/perception:latest bash scripts/experiment01.sh
