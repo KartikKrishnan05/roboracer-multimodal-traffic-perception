@@ -4,7 +4,7 @@ ZipDepth predicts RELATIVE depth (trained scale-and-shift invariant). To get met
 one global affine map is fitted on CALIBRATION frames from the KITTI *train* split, using GT 3D box depths from label_2
 (median prediction in the central box region vs. GT box-centre z). The same map is applied to every val frame.
 The fit is tried in depth space and in inverse-depth space; the better one (lower median abs error) is used and logged.
-Inference uses the repo's own CLI (scripts/infer.py --save-raw --no-colormap); untested on Thor, check output names.
+Inference: DepthInference.predict_image per frame (the batch CLI mixed up outputs, fixed 2026-11-20).
 """
 import argparse, glob, os, subprocess, sys, tempfile, time
 import numpy as np
@@ -20,23 +20,26 @@ ap.add_argument("--out", required=True)
 a = ap.parse_args()
 
 
+_pred = None
+
+
 def run_cli(ids, out_dir):
-    src = tempfile.mkdtemp()
-    for i in ids:
-        os.symlink(os.path.join(a.kitti, "image_2", i + ".png"), os.path.join(src, i + ".png"))
+    """Per-image inference with ZipDepth's DepthInference.predict_image (model loaded once).
+    The repo CLI (predict_batch) uses prefetch/writer threads; on the Thor its raw outputs did not match
+    their file names (checked 2026-11-20 by correlation with UniDepth), so it is not used any more."""
+    global _pred
+    sys.path.insert(0, a.repo)
+    from zipdepth.inference.predictor import DepthInference
+    if _pred is None:
+        _pred = DepthInference(a.ckpt, device="cuda", input_size=a.input_size)
     os.makedirs(out_dir, exist_ok=True)
-    t = time.time()
-    subprocess.run([sys.executable, os.path.join(a.repo, "scripts/infer.py"), "--checkpoint", a.ckpt, "--input", src,
-                    "--output", out_dir, "--input-size", str(a.input_size), "--save-raw", "--no-colormap"],
-                   check=True, cwd=a.repo)
-    dt = time.time() - t
-    raw = {}
-    for f in glob.glob(os.path.join(out_dir, "**", "*.npy"), recursive=True):
-        stem = os.path.basename(f).split(".")[0][:6]   # KITTI ids are 6 digits
-        raw[stem] = f
-    missing = [i for i in ids if i not in raw]
-    if missing: raise SystemExit(f"{len(missing)} raw outputs missing (e.g. {missing[:3]}); check infer.py output naming")
-    return raw, dt
+    raw, t = {}, time.time()
+    for k, i in enumerate(ids):
+        d, _ = _pred.predict_image(os.path.join(a.kitti, "image_2", i + ".png"),
+                                   output_path=os.path.join(out_dir, i + "_depth.jpg"), save_raw=False, verbose=False)
+        f = os.path.join(out_dir, i + "_depth.npy"); np.save(f, np.asarray(d, dtype=np.float32).copy()); raw[i] = f
+        if k % 500 == 0: print(f"zipdepth {k}/{len(ids)}", flush=True)
+    return raw, time.time() - t
 
 
 def box_med(d, box, shrink=0.5):
