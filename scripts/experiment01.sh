@@ -16,12 +16,12 @@ echo "frames: $(wc -l < $S)"
 nvidia-smi || true
 cat /opt/repos/VERSIONS.txt
 
+MF=""; [ "$MAX" -gt 0 ] && MF="--max_frames $MAX"
 if [ "$ONLY_ZIPDEPTH" = 0 ]; then
 python run_depth_anything.py --repo /opt/repos/Depth-Anything-V2/metric_depth --encoder "$ENC" \
   --ckpt /checkpoints/depth_anything_v2_metric_vkitti_${ENC}.pth \
   --kitti $K --split $S --out $R/depth_mono_dav2_${ENC}
 
-MF=""; [ "$MAX" -gt 0 ] && MF="--max_frames $MAX"
 UD_MODEL=${UD_MODEL:-lpiccinelli/unidepth-v2-vitl14}   # ...-vits14 if memory is tight
 # UniDepthV2 with KITTI intrinsics and with self-estimated intrinsics
 python run_unidepth.py --model "$UD_MODEL" --intrinsics gt   --kitti $K --split $S --out $R/depth_mono_unidepth $MF
