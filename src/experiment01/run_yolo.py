@@ -11,6 +11,7 @@ COCO2KITTI = {"car": "Car", "truck": "Car", "bus": "Car", "person": "Pedestrian"
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--model", default="yolov8x.pt"); ap.add_argument("--conf", type=float, default=0.25)
+ap.add_argument("--all_classes", action="store_true", help="keep all 80 COCO classes with their COCO names (no KITTI mapping)")
 ap.add_argument("--kitti", required=True); ap.add_argument("--split", required=True); ap.add_argument("--out", required=True)
 a = ap.parse_args()
 
@@ -23,7 +24,7 @@ for fid in tqdm(read_split(a.split)):
     times.append(time.time() - t)
     with open(os.path.join(a.out, fid + ".txt"), "w") as f:
         for b, c, s in zip(res.boxes.xyxy.cpu().numpy(), res.boxes.cls.cpu().numpy(), res.boxes.conf.cpu().numpy()):
-            name = COCO2KITTI.get(model.names[int(c)])
+            name = model.names[int(c)].replace(" ", "_") if a.all_classes else COCO2KITTI.get(model.names[int(c)])
             if name:
                 f.write(f"{name} {b[0]:.1f} {b[1]:.1f} {b[2]:.1f} {b[3]:.1f} {s:.3f}\n")
 with open(os.path.join(a.out, "timing.txt"), "w") as f:

@@ -13,7 +13,7 @@ python run_unidepth.py --intrinsics none --kitti $D --split $S --out $R/depth_un
 rm -rf $R/depth_zipdepth
 python run_zipdepth.py --repo /opt/repos/ZipDepth --ckpt /checkpoints/zipdepth_base.pth --kitti $D --split $S \
   --calib_kitti /data/kitti/training --calib_split /data/kitti/ImageSets/train.txt --out $R/depth_zipdepth
-python run_yolo.py --model /checkpoints/yolov8x.pt --kitti $D --split $S --out $R/yolo
+python run_yolo.py --model /checkpoints/yolov8x.pt --kitti $D --split $S --out $R/yolo --all_classes
 cd /workspace/code/src/custom_images
 python vis_custom.py --root $D --split $S --boxes $R/yolo --out $R/vis \
   --method unidepth_noK=$R/depth_unidepth_noK --method dav2=$R/depth_dav2 --method zipdepth=$R/depth_zipdepth
