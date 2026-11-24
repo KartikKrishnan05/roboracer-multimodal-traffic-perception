@@ -12,6 +12,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--root", required=True); ap.add_argument("--split", required=True); ap.add_argument("--out", required=True)
 ap.add_argument("--boxes", required=True); ap.add_argument("--method", action="append", default=[])
 ap.add_argument("--vmax", type=float, default=10.0, help="colour scale max [m] (10 suits the 1:10 track)"); ap.add_argument("--fps", type=float, default=2.0)
+ap.add_argument("--prec", type=int, default=1, help="decimals of the distances in the box labels")
 a = ap.parse_args()
 methods = dict(m.split("=", 1) for m in a.method)
 os.makedirs(a.out, exist_ok=True)
@@ -36,7 +37,10 @@ for fid in ids:
     for c, (x1, y1, x2, y2), conf in dets:
         cx, cy, hw, hh = (x1+x2)/2, (y1+y2)/2, (x2-x1)/4, (y2-y1)/4
         sl = (slice(max(0, int(cy-hh)), int(cy+hh)+1), slice(max(0, int(cx-hw)), int(cx+hw)+1))
-        dist = " ".join(f"{m[:4]}:{np.median(p[sl]):.1f}" for m, p in preds.items())
+        # geo (floor ray intersection) is only valid where the object touches the floor -> sample at the box bottom
+        bot = (slice(max(0, int(y2) - 3), int(y2) + 1), slice(max(0, int(cx - hw / 2)), int(cx + hw / 2) + 1))
+        dist = " ".join(f"{m[:4] + ('G' if m.endswith('_gs') else '')}:{np.median(p[bot] if m.startswith('geo') else p[sl]):.{a.prec}f}"
+                        for m, p in preds.items())
         axs[0].add_patch(Rectangle((x1, y1), x2-x1, y2-y1, fill=False, ec="deepskyblue", lw=1.2))
         axs[0].text(x1, y1-4, f"{c} {conf:.2f}\n{dist} m", color="white", fontsize=6, bbox=dict(fc="black", alpha=.6, pad=1, lw=0))
     axs[0].set_title(f"{fid}: YOLO boxes, distance per model [m]", fontsize=8)
