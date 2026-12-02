@@ -23,6 +23,7 @@ RUN pip install \
         ultralytics \
         tqdm matplotlib pandas scipy \
         huggingface_hub \
+        transformers \
     && pip uninstall -y opencv-python 2>/dev/null || true \
     && pip install --force-reinstall --no-deps opencv-python-headless
 
