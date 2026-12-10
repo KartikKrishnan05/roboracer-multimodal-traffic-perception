@@ -17,6 +17,7 @@ echo "job $SLURM_JOB_ID on $(hostname), commit $(git rev-parse --short HEAD)"
 docker run --rm --runtime nvidia --gpus all --cpus=8 --memory=32g --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
   --name "kartik-prelabel-$SLURM_JOB_ID" \
   -e NAME="${NAME:-drive}" -e MAX_FRAMES="${MAX_FRAMES:-0}" -e BOX_THR="${BOX_THR:-0.30}" -e EPOCHS="${EPOCHS:-15}" \
+  -e OUT_SUB="${OUT_SUB:-prelabel}" -e PROMPT="${PROMPT:-traffic sign . traffic light . toy car .}" \
   -v "$PWD":/workspace/code -v $B/data:/data -v $B/checkpoints:/checkpoints \
   -v $B/results:/results -v $B/.cache:/root/.cache \
   kartik/perception:latest bash scripts/labeling.sh
