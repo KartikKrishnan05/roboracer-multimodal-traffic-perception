@@ -57,12 +57,28 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding
 .chip{display:inline-block;padding:1px 7px;margin:2px;border-radius:99px;background:var(--okbg);color:var(--ok);font-size:12px}
 .chip.warn{background:var(--warnbg);color:var(--warn)}
 tr.gone td{color:var(--muted);text-decoration:line-through}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:6px 4px;text-align:center;cursor:pointer;background:var(--bg);line-height:1.25}
+.tile b{display:block;font-size:17px}.tile span{font-size:11px;color:var(--muted)}
+.tile.ok{background:var(--okbg);border-color:var(--ok)}.tile.ok b{color:var(--ok)}
+.tile.bad{background:var(--badbg);border-color:var(--bad)}.tile.bad b{color:var(--bad)}
+.tile.rec{background:var(--warnbg);border-color:var(--warn)}.tile.half b{color:var(--warn)}
+.tile.sel{outline:3px solid var(--acc);outline-offset:1px}
+.steps{list-style:none;padding:0;margin:0;counter-reset:st}
+.steps>li{counter-increment:st;position:relative;padding:10px 0 10px 38px;border-top:1px solid var(--line)}
+.steps>li::before{content:counter(st);position:absolute;left:0;top:9px;width:26px;height:26px;border-radius:50%;background:var(--line);
+  color:var(--fg);font-weight:700;display:flex;align-items:center;justify-content:center}
+.steps>li.done::before{content:"✓";background:var(--ok);color:#fff}
+.steps>li.now::before{background:var(--acc);color:#fff}
+.steps b.t{display:block;font-size:15px;margin-bottom:2px}
+#stoptitle{font-size:22px;font-weight:700}
+#smeas td{font-size:15px}#smeas td.d{text-align:right;font-weight:600}
 </style>
 </head>
 <body>
 <header>
   <h1>Rover day <span id="session" class="muted"></span></h1>
-  <span class="row tabs"><button id="tab1" onclick="setTab(1)">Capture</button><button id="tab2" onclick="setTab(2)">Checklist &amp; more</button></span>
+  <span class="row tabs"><button id="tab1" onclick="setTab(1)">Capture</button><button id="tab3" onclick="setTab(3)">Stops</button><button id="tab2" onclick="setTab(2)">Checklist &amp; more</button></span>
   <span id="clock" class="pill">clock</span>
   <span id="disk" class="pill">disk</span>
   <span id="svc" class="row"></span>
@@ -113,6 +129,30 @@ tr.gone td{color:var(--muted);text-decoration:line-through}
       <h2 style="margin-top:14px">Captures <span id="qcount" class="muted" style="text-transform:none"></span></h2>
       <div style="max-height:380px;overflow:auto"><table><tbody id="qlist"></tbody></table></div>
     </div>
+    <div class="card t3 hide" id="stopcard">
+      <h2>Ten stops <span id="stopcount" class="pill">0/10</span></h2>
+      <div id="stoptiles" class="tiles"></div>
+      <div class="row" style="justify-content:space-between"><span id="stoptitle">Stop 01</span>
+        <span class="row"><button id="sprev" onclick="moveStop(-1)">← previous</button><button id="snext" class="primary" onclick="moveStop(1)">Next stop →</button></span></div>
+      <ol class="steps">
+        <li id="st1"><b class="t">Park the car</b>In a lane, facing along the road, 3–5 signs or lights in view (check the camera).
+          Over the ten stops mix near (~0.5 m) and far (~3 m), left, centre and right.</li>
+        <li id="st2"><b class="t">Mark the floor point under the camera lens</b>Small piece of tape. Then nobody touches the car.</li>
+        <li id="st3"><b class="t">Record 15 s</b>Step out of the camera view and stay still until it says saved.
+          <div class="row" style="margin-top:8px"><button id="srec" class="primary" style="font-size:18px;padding:11px 18px" onclick="recStop()">● Record</button></div>
+          <div id="sstatus" class="prompt" style="margin-top:8px"></div></li>
+        <li id="st4"><b class="t">Measure every visible sign</b>Floor distance from the tape mark to the foot of the sign's pole (car still in place).
+          <div class="row" style="margin-top:8px">
+            <input id="sname" list="qnames" autocomplete="off" placeholder="sign (e.g. 7_busstop)" style="flex:2;min-width:150px;font-size:16px;padding:7px"
+              onkeydown="if(event.key==='Enter')$('sdist').focus()">
+            <input id="sdist" inputmode="decimal" placeholder="m" style="width:80px;font-size:16px;padding:7px" onkeydown="if(event.key==='Enter')addMeas()">
+            <button class="primary" style="font-size:16px;padding:7px 14px" onclick="addMeas()">Add</button></div>
+          <table style="margin-top:8px"><tbody id="smeas"></tbody></table>
+          <input id="snote" placeholder="optional note for this stop (e.g. sign 12 half hidden)" style="width:100%;margin-top:8px"
+            onchange="post({action:'stop_meas',label:curStop(),op:'note',note:this.value})"></li>
+      </ol>
+      <div id="scover" class="muted" style="margin-top:6px"></div>
+    </div>
     <div class="cols2 t2">
       <div class="card"><h2>Sensors</h2><table id="rates"></table></div>
       <div class="card"><h2>Joystick</h2>
@@ -160,8 +200,8 @@ const SECTIONS = [
   {id:"e_signs", t:"Every sign and light in place, ID, centre height → table 1, photo of each"},
  ]},
  {t:"F · Ten stops", items:[
-  {id:"f_stops", t:"Car still, floor point marked, 15 s static per stop, stay out of view", rec:{label:"stop01", secs:15, profile:"static", series:"stop", n:10}},
-  {id:"f_table", t:"Car still in place: floor distance to 3–5 visible sign poles → table 2 (each stop)"},
+  {id:"f_stops", t:"Stops tab: per stop park, tape mark under the lens, Record (15 s, stay out of view)", stopTab:"rec"},
+  {id:"f_table", t:"Stops tab: car still in place, floor distance from the mark to 3–5 visible sign poles (typed in per stop)", stopTab:"meas"},
  ]},
  {t:"G · Three drives", items:[
   {id:"g_space", t:"Enough free space (header). Copy to the Mac first if needed (section H command)"},
@@ -298,11 +338,14 @@ function render(){
     if(it.objplan){if(!dirty.objlist&&document.activeElement!==$("objlist")&&vals.objects!=null)$("objlist").value=vals.objects;
       if(!dirty.dists&&document.activeElement!==$("dists")&&vals.distances!=null)$("dists").value=vals.distances}
     if(it.capTab)h+=`${S.gt.free} captures so far (Capture tab)`;
+    if(it.stopTab){const st=S.stops||{},labs=[...new Set(S.recordings.filter(r=>/^stop\d\d$/.test(r.label)&&r.check&&r.check.ok).map(r=>r.label))];
+      h+=it.stopTab==="rec"?`<b>${labs.length}/10</b> stops recorded OK`:`<b>${Object.values(st).filter(e=>(e.items||[]).length).length}/10</b> stops measured`;
+      h+=` <button onclick="setTab(3)">Open Stops tab</button>`}
     if(it.gt&&it.gt.mode==="mark")h+=`${S.gt.markers} markers`;
     $("h_"+it.id).innerHTML=h;
   });$("secc"+si).textContent=a+"/"+s.items.length;$("secc"+si).className="pill "+(a===s.items.length?"ok":"")});
   $("pbar").style.width=(100*nd/nt)+"%";$("ptext").textContent=nd+"/"+nt;
-  renderCapture(vals);
+  renderCapture(vals);renderStops();
   document.querySelectorAll("[data-val]").forEach(inp=>{if(document.activeElement!==inp&&vals[inp.dataset.val]!=null)inp.value=vals[inp.dataset.val]});
   $("bk").textContent=`mkdir -p ~/Desktop/thesis/rover-data && rsync -a --info=progress2 ${CAR}:/media/f1tenth/KARTIK/rover/${S.session} ~/Desktop/thesis/rover-data/ && du -sh ~/Desktop/thesis/rover-data/${S.session}`;
   $("recs").innerHTML=S.recordings.slice().reverse().map(r=>`<tr><td class="mono">${r.time}</td><td class="mono">${r.name}</td><td>${r.size_mb}</td>
@@ -313,8 +356,9 @@ function render(){
 function setTab(n){
   document.querySelectorAll(".t1").forEach(e=>e.classList.toggle("hide",n!==1));
   document.querySelectorAll(".t2").forEach(e=>e.classList.toggle("hide",n!==2));
-  $("tab1").classList.toggle("on",n===1);$("tab2").classList.toggle("on",n===2);
-  $("bev").classList.toggle("hide",n===1);document.querySelector(".views").classList.toggle("single",n===1);
+  document.querySelectorAll(".t3").forEach(e=>e.classList.toggle("hide",n!==3));
+  [1,2,3].forEach(k=>$("tab"+k).classList.toggle("on",n===k));
+  $("bev").classList.toggle("hide",n!==2);document.querySelector(".views").classList.toggle("single",n!==2);
   try{localStorage.setItem("roverTab",String(n))}catch(e){}
 }
 function quick(empty){
@@ -354,6 +398,70 @@ function renderCapture(vals){
     <td>${gone?"discarded":`<span class="pill ${r.final==="ok"?"ok":"bad"}">${r.final}</span>`}</td>
     <td class="muted">${r.object_class!=="empty"&&r.rough_lidar_hits!==""?"LiDAR "+r.rough_lidar_hits:""}</td>
     <td>${gone?"":`<button onclick="if(confirm('Discard ${r.clip_id}?'))post({action:'discard',clip:'${r.clip_id}'})">Discard</button>`}</td></tr>`}).join("");
+}
+
+// ---------------- Stops tab
+let selStop=null;
+const stopLab=n=>"stop"+String(n).padStart(2,"0");
+const stopNum=l=>+l.slice(4);
+const curStop=()=>selStop||"stop01";
+function stopRecs(l){return S.recordings.filter(r=>r.label===l)}
+function stopItems(l){return ((S.stops||{})[l]||{}).items||[]}
+function firstOpenStop(){for(let n=1;n<100;n++){const l=stopLab(n);if(!stopRecs(l).length||!stopItems(l).length)return l}return stopLab(1)}
+function moveStop(d){const n=Math.max(1,stopNum(curStop())+d);selStop=stopLab(n);$("snote").value="";renderStops()}
+function recStop(){const l=curStop(),again=stopRecs(l).length;
+  if(again&&!confirm(l+" is already recorded. Record it again? (the new recording replaces the old one)"))return;
+  rec(l,15,"static")}
+function addMeas(){const l=curStop();
+  post({action:"stop_meas",label:l,op:"add",name:$("sname").value,dist:$("sdist").value}).then(j=>{
+    if(j&&j.msg&&j.msg.startsWith(l)){$("sname").value="";$("sdist").value="";$("sname").focus()}})}
+function renderStops(){
+  if(!S)return;
+  if(!selStop)selStop=firstOpenStop();
+  const l=curStop(),j=S.jobs.rec,running=j&&j.running,mine=running&&j.title.startsWith("record "+l+" ");
+  // tiles
+  let maxN=10;S.recordings.forEach(r=>{if(/^stop\d\d$/.test(r.label))maxN=Math.max(maxN,stopNum(r.label))});
+  Object.keys(S.stops||{}).forEach(k=>maxN=Math.max(maxN,stopNum(k)));maxN=Math.max(maxN,stopNum(l));
+  let nDone=0,html="";
+  for(let n=1;n<=maxN;n++){const k=stopLab(n),rs=stopRecs(k),last=rs[rs.length-1],m=stopItems(k).length;
+    const recNow=running&&j.title.startsWith("record "+k+" ");
+    let cls="",sub="—";
+    if(recNow){cls="rec";sub="recording"}
+    else if(last&&!last.check){cls="rec";sub="saving…"}
+    else if(last&&last.check.ok){cls=m?"ok":"half";sub=m?m+" sign"+(m>1?"s":""):"measure!";if(m)nDone++}
+    else if(last){cls="bad";sub="redo"}
+    else if(m){sub=m+" signs, no rec"}
+    html+=`<div class="tile ${cls}${k===l?" sel":""}" onclick="selStop='${k}';$('snote').value='';renderStops()"><b>${String(n).padStart(2,"0")}</b><span>${sub}</span></div>`}
+  if($("stoptiles").innerHTML!==html)$("stoptiles").innerHTML=html;
+  $("stopcount").textContent=nDone+"/10 done";$("stopcount").className="pill "+(nDone>=10?"ok":"");
+  $("stoptitle").textContent="Stop "+String(stopNum(l)).padStart(2,"0");
+  $("sprev").disabled=stopNum(l)<=1;
+  // recording state
+  const rs=stopRecs(l),last=rs[rs.length-1],items=stopItems(l);let msg,cls="";
+  if(running&&!mine){msg="Recorder busy ("+esc(j.title)+"): wait or stop it in the Checklist tab";cls="err"}
+  else if(mine){msg=`● Recording ${l}: stay out of view, don't touch the car · ${j.elapsed} s`;cls="go"}
+  else if(last&&!last.check){msg="Saving and checking the recording…";cls="go"}
+  else if(last&&last.check.ok){msg=`✓ ${l} recorded OK (${last.check.duration} s) · ${last.name}`;cls="done"}
+  else if(last){msg=`⚠ Recording incomplete (low: ${esc(last.check.low.join(", "))}). Press Record again.`;cls="err"}
+  else msg="Park, put the tape mark down, then press Record";
+  $("sstatus").textContent=msg;$("sstatus").className="prompt "+cls;
+  const ok=last&&last.check&&last.check.ok;
+  $("srec").disabled=!!running;$("srec").textContent=ok?"Record again":"● Record "+l+" (15 s)";$("srec").className=ok?"":"primary";
+  // steps highlighting
+  const st=[ok||!!last,ok||!!last,!!ok,items.length>0];const now=st.indexOf(false);
+  [1,2,3,4].forEach(i=>{$("st"+i).classList.toggle("done",st[i-1]);$("st"+i).classList.toggle("now",now===i-1)});
+  // measurements
+  const mh=items.map((it,i)=>`<tr><td>${esc(it.name)}</td><td class="d">${(+it.dist).toFixed(2)} m</td>
+    <td style="width:1%"><button onclick="if(confirm('Remove ${esc(it.name).replace(/'/g,"")}?'))post({action:'stop_meas',label:'${l}',op:'del',idx:${i}})">✕</button></td></tr>`).join("")
+    ||`<tr><td class="muted">no signs measured yet${ok?" (aim for 3–5)":""}</td></tr>`;
+  if($("smeas").innerHTML!==mh)$("smeas").innerHTML=mh;
+  const note=((S.stops||{})[l]||{}).note||"";if(document.activeElement!==$("snote")&&$("snote").value!==note)$("snote").value=note;
+  $("snext").className=ok&&items.length?"primary":"";
+  // coverage over all stops
+  const all=Object.values(S.stops||{}).flatMap(e=>e.items||[]);
+  const nr=all.filter(i=>i.dist<1).length,md=all.filter(i=>i.dist>=1&&i.dist<=2).length,fr=all.filter(i=>i.dist>2).length;
+  $("scover").innerHTML=all.length?`All stops: ${all.length} sign distances · near (&lt;1 m) <b>${nr}</b> · middle (1–2 m) <b>${md}</b> · far (&gt;2 m) <b>${fr}</b>`+
+    (all.length>=6&&Math.min(nr,md,fr)<2?` · <span class="warn">add some ${nr<2?"near":fr<2?"far":"middle"} signs</span>`:""):"";
 }
 
 async function poll(){

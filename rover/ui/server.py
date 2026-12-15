@@ -448,6 +448,7 @@ def status(client_ms):
                 "age": round(time.time() - joy["t"], 1) if joy["t"] else None},
         "jobs": {k: (j.state() if j else None) for k, j in jobs.items()},
         "progress": progress,
+        "stops": stops,
         "recordings": cached("recs", 4, recordings),
         "gt": cached("gt", 3, gt_summary),
     }
@@ -572,8 +573,79 @@ def discard_capture(d):
     return "discarded " + clip
 
 
+# ---------------------------------------------------------------- ten stops (Stops tab): measured floor distances per stop
+STOPS = os.path.join(SDIR, "meta", "stops.json")
+STOP_LABEL = re.compile(r"^stop\d{2}$")
+
+
+def load_stops():
+    try:
+        return json.load(open(STOPS))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+stops = load_stops()
+
+
+def save_stops():
+    """stops.json for the page + stops.csv for the analysis (one row per sign; the stop's bag is the LAST bag with
+    that label in bags.csv, a redo records a new bag)."""
+    tmp = STOPS + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(stops, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, STOPS)
+    out = os.path.join(SDIR, "meta", "stops.csv")
+    with open(out + ".tmp", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["stop", "object", "floor_distance_m", "measured_at", "stop_note"])
+        for lab in sorted(stops):
+            for it in stops[lab].get("items", []):
+                w.writerow([lab, it["name"], "%.3f" % it["dist"], it.get("time", ""), stops[lab].get("note", "")])
+    os.replace(out + ".tmp", out)
+
+
+def stop_meas(d):
+    lab = str(d.get("label", ""))
+    if not STOP_LABEL.match(lab):
+        raise ValueError("unknown stop")
+    op = d.get("op")
+    with lock:
+        e = stops.setdefault(lab, {"items": [], "note": ""})
+        if op == "add":
+            name = " ".join(str(d.get("name", "")).split())[:80]
+            if not name:
+                raise ValueError("type the sign name first")
+            try:
+                dist = float(str(d.get("dist", "")).replace(",", "."))
+            except ValueError:
+                raise ValueError("type the distance in m, e.g. 1.42")
+            if not 0.05 <= dist <= 20:
+                raise ValueError("distance 0.05-20 m")
+            e["items"].append({"name": name, "dist": round(dist, 3), "time": time.strftime("%H:%M:%S")})
+            msg = "%s: %s = %.2f m" % (lab, name, dist)
+        elif op == "del":
+            try:
+                i = int(d.get("idx", -1))
+                if i < 0:
+                    raise IndexError
+                e["items"].pop(i)
+            except (ValueError, IndexError):
+                raise ValueError("no such row")
+            msg = "removed"
+        elif op == "note":
+            e["note"] = " ".join(str(d.get("note", "")).split())[:300]
+            msg = "note saved"
+        else:
+            raise ValueError("unknown stop action")
+        save_stops()
+    return msg
+
+
 def act(d):
     a = d.get("action")
+    if a == "stop_meas":
+        return stop_meas(d)
     if a == "make_plan":
         return make_object_plan(d)
     if a == "quick":
