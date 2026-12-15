@@ -56,9 +56,10 @@ WATCH = [("RGB (jpeg)", T["RGB_COMPRESSED_TOPIC"], 12), ("RGB", T["RGB_INFO_TOPI
          ("LiDAR", T["LIDAR_TOPIC"], 8), ("LiDAR IMU", T["LIDAR_IMU_TOPIC"], 150), ("OAK IMU", T["OAK_IMU_TOPIC"], 80),
          ("Odometry", T["ODOM_TOPIC"], 40), ("Car IMU", T["CAR_IMU_TOPIC"], 40), ("Joystick", T["JOY_TOPIC"], 5)]
 # rates checked in a finished bag (from its `ros2 bag info`)
+# OAK-IMU: ~100 Hz live, 78-89 Hz in bags with all raw images (bridge drops some under load; irrelevant for still stops)
 BAG_MIN = {T["RGB_COMPRESSED_TOPIC"]: ("RGB", 12), T["RGB_TOPIC"]: ("RGB", 12), T["LEFT_TOPIC"]: ("L", 10),
            T["RIGHT_TOPIC"]: ("R", 10), T["DEPTH_TOPIC"]: ("D", 10), T["LIDAR_TOPIC"]: ("LiDAR", 9),
-           T["LIDAR_IMU_TOPIC"]: ("LiDAR-IMU", 150), T["OAK_IMU_TOPIC"]: ("OAK-IMU", 80), T["ODOM_TOPIC"]: ("odom", 40)}
+           T["LIDAR_IMU_TOPIC"]: ("LiDAR-IMU", 150), T["OAK_IMU_TOPIC"]: ("OAK-IMU", 60), T["ODOM_TOPIC"]: ("odom", 40)}
 
 lock = threading.Lock()
 rates = {t: collections.deque(maxlen=600) for _, t, _ in WATCH}
