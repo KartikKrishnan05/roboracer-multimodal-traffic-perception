@@ -73,12 +73,17 @@ tr.gone td{color:var(--muted);text-decoration:line-through}
 .steps b.t{display:block;font-size:15px;margin-bottom:2px}
 #stoptitle{font-size:22px;font-weight:700}
 #smeas td{font-size:15px}#smeas td.d{text-align:right;font-weight:600}
+#dbig{text-align:center;border-radius:10px;padding:16px 10px;margin:10px 0;background:var(--bg)}
+#dbig .ph{font-size:20px;font-weight:700}#dbig .tm{font:700 54px/1.1 var(--mono);margin:4px 0}#dbig .sub{font-size:14px}
+#dbig.still{background:var(--warnbg);color:var(--warn)}#dbig.go{background:var(--okbg);color:var(--ok)}
+#dbig.back{background:var(--badbg);color:var(--bad)}#dbig.wait{background:var(--accbg);color:var(--acc)}
+#dspeed{font:600 15px var(--mono)}
 </style>
 </head>
 <body>
 <header>
   <h1>Rover day <span id="session" class="muted"></span></h1>
-  <span class="row tabs"><button id="tab1" onclick="setTab(1)">Capture</button><button id="tab3" onclick="setTab(3)">Stops</button><button id="tab2" onclick="setTab(2)">Checklist &amp; more</button></span>
+  <span class="row tabs"><button id="tab1" onclick="setTab(1)">Capture</button><button id="tab3" onclick="setTab(3)">Stops</button><button id="tab4" onclick="setTab(4)">Drives</button><button id="tab2" onclick="setTab(2)">Checklist &amp; more</button></span>
   <span id="clock" class="pill">clock</span>
   <span id="disk" class="pill">disk</span>
   <span id="svc" class="row"></span>
@@ -153,6 +158,27 @@ tr.gone td{color:var(--muted);text-decoration:line-through}
       </ol>
       <div id="scover" class="muted" style="margin-top:6px"></div>
     </div>
+    <div class="card t4 hide" id="drivecard">
+      <h2>Drives <span class="row"><span id="dspeed" class="pill">speed –</span><span id="drivecount" class="pill">0 done</span></span></h2>
+      <div id="drivetiles" class="tiles"></div>
+      <div class="row" style="justify-content:space-between"><span id="drivetitle" style="font-size:22px;font-weight:700">Drive 1</span>
+        <span class="row"><button id="dprev" onclick="moveDrive(-1)">← previous</button><button id="dnext" onclick="moveDrive(1)">Next drive →</button></span></div>
+      <ol class="steps">
+        <li id="dt1"><b class="t">Car on the start mark</b>The same taped spot for every drive (today and tomorrow). Joystick in your hand, nobody in front of the car.</li>
+        <li id="dt2"><b class="t">Record</b>
+          <div class="row" style="margin-top:6px">length <select id="dsecs" style="font-size:16px;padding:6px">
+            <option value="180">3 min</option><option value="300" selected>5 min</option><option value="480">8 min</option><option value="">until I press Stop</option></select>
+            <button id="drec" class="primary" style="font-size:18px;padding:11px 18px" onclick="recDrive()">● Record</button>
+            <button id="dstop" class="danger" style="font-size:16px;padding:10px 14px" onclick="if(confirm('Stop the recording now? (car back on the start mark, stood still 5 s?)'))post({action:'stop',slot:'rec'})">■ Stop now</button></div>
+          <div id="dbig" class="wait"><div class="ph" id="dph">Ready</div><div class="tm" id="dtm">–</div><div class="sub" id="dsub"></div></div></li>
+        <li id="dt3"><b class="t">Drive</b>Hold <b>L1</b>, gentle stick, <b>at most 0.8 m/s</b> (speed in the top right). Pass every sign from the front.
+          Walk behind the car. Each drive a different route; together: every road and junction in <b>both</b> directions.</li>
+        <li id="dt4"><b class="t">Back on the start mark, stand still 5 s</b>Before the time runs out (the page warns you 20 s before the end).</li>
+        <li id="dt5"><b class="t">Note the route</b>
+          <input id="dnote" placeholder="e.g. clockwise outer loop, roundabout twice, main street both ways" style="width:100%;margin-top:6px"
+            onchange="post({action:'drive_note',label:curDrive(),note:this.value})"></li>
+      </ol>
+    </div>
     <div class="cols2 t2">
       <div class="card"><h2>Sensors</h2><table id="rates"></table></div>
       <div class="card"><h2>Joystick</h2>
@@ -205,8 +231,7 @@ const SECTIONS = [
  ]},
  {t:"G · Three drives", items:[
   {id:"g_space", t:"Enough free space (header). Copy to the Mac first if needed (section H command)"},
-  {id:"g_drives", t:"~3 min each, slow (≤ 0.8 m/s), different routes, every sign seen from the front. Drive with the joystick; start and end on the same taped spot, still for 5 s",
-   rec:{label:"drive1", secs:180, profile:"drive", series:"drive", n:3}},
+  {id:"g_drives", t:"Drives tab: 3–5 min each, slow (≤ 0.8 m/s), different routes, every sign seen from the front. Start and end on the same taped spot, still for 5 s", driveTab:true},
   {id:"g_mark", t:"Optional during drives: time markers (Marker button on this page)", gt:{mode:"mark"}},
   {id:"g_free", t:"Optional: captures anywhere in the city: stop the car, measure, Capture tab (name + distance + Record)", capTab:true},
  ]},
@@ -341,11 +366,13 @@ function render(){
     if(it.stopTab){const st=S.stops||{},labs=[...new Set(S.recordings.filter(r=>/^stop\d\d$/.test(r.label)&&r.check&&r.check.ok).map(r=>r.label))];
       h+=it.stopTab==="rec"?`<b>${labs.length}/10</b> stops recorded OK`:`<b>${Object.values(st).filter(e=>(e.items||[]).length).length}/10</b> stops measured`;
       h+=` <button onclick="setTab(3)">Open Stops tab</button>`}
+    if(it.driveTab){const labs=[...new Set(S.recordings.filter(r=>/^drive\d+$/.test(r.label)&&r.check&&r.check.ok).map(r=>r.label))];
+      h+=`<b>${labs.length}/3</b> drives recorded OK <button onclick="setTab(4)">Open Drives tab</button>`}
     if(it.gt&&it.gt.mode==="mark")h+=`${S.gt.markers} markers`;
     $("h_"+it.id).innerHTML=h;
   });$("secc"+si).textContent=a+"/"+s.items.length;$("secc"+si).className="pill "+(a===s.items.length?"ok":"")});
   $("pbar").style.width=(100*nd/nt)+"%";$("ptext").textContent=nd+"/"+nt;
-  renderCapture(vals);renderStops();
+  renderCapture(vals);renderStops();renderDrives();
   document.querySelectorAll("[data-val]").forEach(inp=>{if(document.activeElement!==inp&&vals[inp.dataset.val]!=null)inp.value=vals[inp.dataset.val]});
   $("bk").textContent=`mkdir -p ~/Desktop/thesis/rover-data && rsync -a --info=progress2 ${CAR}:/media/f1tenth/KARTIK/rover/${S.session} ~/Desktop/thesis/rover-data/ && du -sh ~/Desktop/thesis/rover-data/${S.session}`;
   $("recs").innerHTML=S.recordings.slice().reverse().map(r=>`<tr><td class="mono">${r.time}</td><td class="mono">${r.name}</td><td>${r.size_mb}</td>
@@ -357,7 +384,8 @@ function setTab(n){
   document.querySelectorAll(".t1").forEach(e=>e.classList.toggle("hide",n!==1));
   document.querySelectorAll(".t2").forEach(e=>e.classList.toggle("hide",n!==2));
   document.querySelectorAll(".t3").forEach(e=>e.classList.toggle("hide",n!==3));
-  [1,2,3].forEach(k=>$("tab"+k).classList.toggle("on",n===k));
+  document.querySelectorAll(".t4").forEach(e=>e.classList.toggle("hide",n!==4));
+  [1,2,3,4].forEach(k=>$("tab"+k).classList.toggle("on",n===k));
   $("bev").classList.toggle("hide",n!==2);document.querySelector(".views").classList.toggle("single",n!==2);
   try{localStorage.setItem("roverTab",String(n))}catch(e){}
 }
@@ -462,6 +490,60 @@ function renderStops(){
   const nr=all.filter(i=>i.dist<1).length,md=all.filter(i=>i.dist>=1&&i.dist<=2).length,fr=all.filter(i=>i.dist>2).length;
   $("scover").innerHTML=all.length?`All stops: ${all.length} sign distances · near (&lt;1 m) <b>${nr}</b> · middle (1–2 m) <b>${md}</b> · far (&gt;2 m) <b>${fr}</b>`+
     (all.length>=6&&Math.min(nr,md,fr)<2?` · <span class="warn">add some ${nr<2?"near":fr<2?"far":"middle"} signs</span>`:""):"";
+}
+
+// ---------------- Drives tab
+let selDrive=null;
+const driveLab=n=>"drive"+n;
+const driveNum=l=>+l.slice(5);
+const curDrive=()=>selDrive||"drive1";
+const mmss=t=>{t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0")};
+function driveRecs(l){return S.recordings.filter(r=>r.label===l)}
+function firstOpenDrive(){for(let n=1;n<50;n++){const rs=driveRecs(driveLab(n)),last=rs[rs.length-1];if(!(last&&last.check&&last.check.ok))return driveLab(n)}return "drive1"}
+function moveDrive(d){selDrive=driveLab(Math.max(1,driveNum(curDrive())+d));$("dnote").value="";renderDrives()}
+function recDrive(){const l=curDrive();
+  if(driveRecs(l).length&&!confirm(l+" is already recorded. Record it again? (the new recording replaces the old one)"))return;
+  rec(l,$("dsecs").value,"drive")}
+function renderDrives(){
+  if(!S)return;
+  if(!selDrive)selDrive=firstOpenDrive();
+  const l=curDrive(),j=S.jobs.rec,running=j&&j.running,mine=running&&j.title.startsWith("record "+l+" ");
+  // speed
+  const sp=S.speed||{},v=Math.abs(sp.v||0),fresh=sp.age!=null&&sp.age<1;
+  $("dspeed").textContent=fresh?`speed ${v.toFixed(2)} m/s`:"speed – (no odometry)";$("dspeed").className="pill "+(!fresh?"":v>0.8?"bad":"ok");
+  // tiles
+  let maxN=3;S.recordings.forEach(r=>{if(/^drive\d+$/.test(r.label))maxN=Math.max(maxN,driveNum(r.label))});maxN=Math.max(maxN,driveNum(l));
+  let nDone=0,html="";
+  for(let n=1;n<=maxN;n++){const k=driveLab(n),rs=driveRecs(k),last=rs[rs.length-1],recNow=running&&j.title.startsWith("record "+k+" ");
+    let cls="",sub="—";
+    if(recNow){cls="rec";sub="recording"}else if(last&&!last.check){cls="rec";sub="saving…"}
+    else if(last&&last.check.ok){cls="ok";sub=Math.round(last.check.duration)+" s";nDone++}else if(last){cls="bad";sub="redo"}
+    html+=`<div class="tile ${cls}${k===l?" sel":""}" onclick="selDrive='${k}';$('dnote').value='';renderDrives()"><b>${n}</b><span>${sub}</span></div>`}
+  if($("drivetiles").innerHTML!==html)$("drivetiles").innerHTML=html;
+  $("drivecount").textContent=nDone+" done";$("drivecount").className="pill "+(nDone>=3?"ok":"");
+  $("drivetitle").textContent="Drive "+driveNum(l);$("dprev").disabled=driveNum(l)<=1;
+  // big status
+  const rs=driveRecs(l),last=rs[rs.length-1];let ph,tm="",sub="",cls="wait",stepNow=0;
+  if(running&&!mine){ph="Recorder busy";sub=esc(j.title)+": wait or stop it in the Checklist tab";cls="back"}
+  else if(mine&&j.stopping){ph="Stopping…";sub="saving the recording";stepNow=4}
+  else if(mine){const m=/, (\d+) s\)/.exec(j.title),secs=m?+m[1]:null;
+    if(j.rec_age==null||j.sub_age==null){ph="Preparing…";sub="checking the sensors and starting the recorder. Car stays on the start mark.";tm="…";cls="still";stepNow=1}
+    else if(j.sub_age<5){ph="STAND STILL";tm=String(Math.ceil(5-j.sub_age));sub="car on the start mark, don't move yet";cls="still";stepNow=1}
+    else{const left=secs!=null?secs-j.rec_age:null;stepNow=2;
+      if(left!=null&&left<=20){ph=left>6?"BACK TO THE START MARK":"STAND STILL ON THE MARK";tm=mmss(left);sub=left>6?"and stand still for the last 5 s":"until the time runs out";cls="back";stepNow=3}
+      else{ph="DRIVE";tm=left!=null?mmss(left):mmss(j.rec_age);sub=left!=null?"left · speed at most 0.8 m/s":"recording · back on the mark + 5 s still, then press Stop now";cls="go"}}}
+  else if(last&&!last.check){ph="Saving and checking…";tm="…";stepNow=4}
+  else if(last&&last.check.ok){ph="✓ "+l+" recorded OK";tm=mmss(last.check.duration);sub=esc(last.name)+" · now note the route below";cls="go";stepNow=4}
+  else if(last){ph="⚠ Recording incomplete";sub="low: "+esc(last.check.low.join(", "))+" · record again";cls="back"}
+  else{ph="Ready";sub="car on the start mark, then press Record"}
+  $("dph").textContent=ph;$("dtm").textContent=tm;$("dsub").innerHTML=sub;$("dbig").className=cls;
+  const ok=last&&last.check&&last.check.ok;
+  $("drec").disabled=!!running||!!(last&&!last.check);$("dstop").disabled=!mine||j.stopping;$("dsecs").disabled=!!running;
+  $("drec").textContent=ok?"Record again":"● Record "+l;$("drec").className=ok?"":"primary";
+  [1,2,3,4,5].forEach(i=>{const done=ok?true:i-1<stepNow;$("dt"+i).classList.toggle("done",done&&!(mine&&i-1===stepNow));
+    $("dt"+i).classList.toggle("now",ok?i===5&&!((S.drives||{})[l]||{}).note:i-1===stepNow)});
+  const note=((S.drives||{})[l]||{}).note||"";if(document.activeElement!==$("dnote")&&$("dnote").value!==note)$("dnote").value=note;
+  $("dnext").className=ok?"primary":"";
 }
 
 async function poll(){

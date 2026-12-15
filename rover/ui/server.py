@@ -68,6 +68,7 @@ cam_cond = threading.Condition()
 lidar = {"msg": None, "n": 0}
 caminfo = {"w": None, "fx": None}
 joy = {"buttons": [], "axes": [], "t": 0.0}
+odom = {"v": 0.0, "t": 0.0}
 
 
 # ---------------------------------------------------------------- ROS side
@@ -95,6 +96,8 @@ class Watcher(Node):
             lidar["msg"], lidar["n"] = m, lidar["n"] + 1
         elif t == T["RGB_INFO_TOPIC"] and caminfo["w"] is None and m.k[0] > 0:
             caminfo["w"], caminfo["fx"] = m.width, m.k[0]
+        elif t == T["ODOM_TOPIC"]:
+            odom["v"], odom["t"] = float(m.twist.twist.linear.x), now
         elif t == T["JOY_TOPIC"]:
             joy["buttons"], joy["axes"], joy["t"] = list(m.buttons), [round(a, 2) for a in m.axes], now
 
@@ -245,6 +248,7 @@ class Job:
         self.lines = collections.deque(maxlen=500)
         self.t0, self.t_end, self.rc, self.stopping = time.time(), None, None, False
         self.logged, self.quick_sent, self.quick_t, self.quick_what = 0, 0, 0.0, ""  # quick captures (Capture tab)
+        self.t_rec, self.t_sub = None, None  # recorder launched / subscribed to every topic (Drives tab countdown)
         # PYTHONUNBUFFERED only for gt_capture (live prompts). For the shell scripts it breaks
         # `ros2 topic list | grep -q` under pipefail (BrokenPipe) and drive_session.sh would start a second camera bridge.
         unbuf = " PYTHONUNBUFFERED=1" if kind == "gt" else ""
@@ -259,6 +263,10 @@ class Job:
     def read(self):
         for raw in iter(self.proc.stdout.readline, b""):
             line = ANSI.sub("", raw.decode(errors="replace").rstrip("\r\n")).replace("\a", "")
+            if self.t_rec is None and "] RECORD " in line:
+                self.t_rec = time.time()
+            if self.t_sub is None and "All requested topics are subscribed" in line:
+                self.t_sub = time.time()
             if "object(s) logged" in line:
                 self.logged += 1
             self.lines.append(line)
@@ -300,6 +308,8 @@ class Job:
                 "quick": {"busy": busy, "age": round(time.time() - self.quick_t, 1) if self.quick_t else None,
                           "what": self.quick_what},
                 "stopping": self.stopping, "elapsed": round((self.t_end or time.time()) - self.t0),
+                "rec_age": round(time.time() - self.t_rec, 1) if self.t_rec else None,
+                "sub_age": round(time.time() - self.t_sub, 1) if self.t_sub else None,
                 "lines": list(self.lines)[-n:]}
 
 
@@ -449,7 +459,8 @@ def status(client_ms):
                 "age": round(time.time() - joy["t"], 1) if joy["t"] else None},
         "jobs": {k: (j.state() if j else None) for k, j in jobs.items()},
         "progress": progress,
-        "stops": stops,
+        "stops": stops, "drives": drives,
+        "speed": {"v": round(odom["v"], 2), "age": round(time.time() - odom["t"], 1) if odom["t"] else None},
         "recordings": cached("recs", 4, recordings),
         "gt": cached("gt", 3, gt_summary),
     }
@@ -643,10 +654,33 @@ def stop_meas(d):
     return msg
 
 
+DRIVES = os.path.join(SDIR, "meta", "drives.json")
+try:
+    drives = json.load(open(DRIVES))
+except Exception:  # noqa: BLE001
+    drives = {}
+
+
+def drive_note(d):
+    """Route description per drive (Drives tab), e.g. 'clockwise outer loop, roundabout twice'."""
+    lab = str(d.get("label", ""))
+    if not re.match(r"^drive\d{1,2}$", lab):
+        raise ValueError("unknown drive")
+    with lock:
+        drives.setdefault(lab, {})["note"] = " ".join(str(d.get("note", "")).split())[:400]
+        tmp = DRIVES + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(drives, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, DRIVES)
+    return "route note saved"
+
+
 def act(d):
     a = d.get("action")
     if a == "stop_meas":
         return stop_meas(d)
+    if a == "drive_note":
+        return drive_note(d)
     if a == "make_plan":
         return make_object_plan(d)
     if a == "quick":
