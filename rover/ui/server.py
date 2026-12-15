@@ -243,6 +243,7 @@ class Job:
         self.slot, self.kind, self.title, self.cmd = slot, kind, title, cmd
         self.lines = collections.deque(maxlen=500)
         self.t0, self.t_end, self.rc, self.stopping = time.time(), None, None, False
+        self.logged, self.quick_sent, self.quick_t, self.quick_what = 0, 0, 0.0, ""  # quick captures (Capture tab)
         # PYTHONUNBUFFERED only for gt_capture (live prompts). For the shell scripts it breaks
         # `ros2 topic list | grep -q` under pipefail (BrokenPipe) and drive_session.sh would start a second camera bridge.
         unbuf = " PYTHONUNBUFFERED=1" if kind == "gt" else ""
@@ -257,6 +258,8 @@ class Job:
     def read(self):
         for raw in iter(self.proc.stdout.readline, b""):
             line = ANSI.sub("", raw.decode(errors="replace").rstrip("\r\n")).replace("\a", "")
+            if "object(s) logged" in line:
+                self.logged += 1
             self.lines.append(line)
             self.log.write(line + "\n")
             self.log.flush()
@@ -291,7 +294,10 @@ class Job:
         return "SIGINT to job"
 
     def state(self, n=60):
+        busy = self.running() and self.logged < self.quick_sent and time.time() - self.quick_t < 45
         return {"title": self.title, "kind": self.kind, "running": self.running(), "rc": self.rc,
+                "quick": {"busy": busy, "age": round(time.time() - self.quick_t, 1) if self.quick_t else None,
+                          "what": self.quick_what},
                 "stopping": self.stopping, "elapsed": round((self.t_end or time.time()) - self.t0),
                 "lines": list(self.lines)[-n:]}
 
@@ -414,10 +420,19 @@ def gt_summary():
                     e[1] += 1
                     e[0] += last.get(r["clip_id"]) in ("ok", "skipped", "check")
                 plans[k]["per"] = [[name, d, t] for name, (d, t) in per.items()]
-    free = sum(1 for k in last if k.startswith("F"))
+    free = sum(1 for k in last if k.startswith("F") and last[k] in ("ok", "check"))
+    free_list = []
+    if os.path.exists(cap):
+        for r in csv.DictReader(open(cap)):
+            if r.get("mode") == "free" and r["clip_id"].startswith("F"):
+                free_list.append({k: r.get(k, "") for k in ("clip_id", "time", "object_class", "distance_m", "note",
+                                                            "status", "rough_lidar_hits", "n_rgb", "n_lidar")})
+        for r in free_list:  # a later "superseded" row (Discard) wins
+            r["final"] = last.get(r["clip_id"], r["status"])
+        free_list = [r for r in free_list if r["status"] != "superseded"]
     mk = os.path.join(SDIR, "gt", "markers.csv")
     markers = sum(1 for _ in open(mk)) if os.path.exists(mk) else 0
-    return {"plans": plans, "free": free, "markers": markers}
+    return {"plans": plans, "free": free, "markers": markers, "free_list": free_list[-300:]}
 
 
 def status(client_ms):
@@ -509,10 +524,62 @@ def make_object_plan(d):
     return "saved: %d objects x %d distances + empty scene = %d captures" % (len(objs), len(dists), len(rows))
 
 
+QUICK_DISTS = (0.3, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0)
+
+
+def quick_capture(d):
+    """One capture from the Capture tab: Enter (capture) + 'object <dist> 0 0 <name>' + empty line, fed to gt_capture.py
+    free mode. Its prompts are queued, so the object line is read right after the 3 s window has been saved."""
+    j = jobs.get("gt")
+    if not j or not j.running() or j.title != "capture free":
+        raise ValueError("press 'Start capture session' first")
+    if j.logged < j.quick_sent and time.time() - j.quick_t < 45:
+        raise ValueError("still saving the previous capture, one moment")
+    if d.get("empty"):
+        line, what = "empty 0 0 0 empty scene", "empty scene"
+    else:
+        name = " ".join(str(d.get("name", "")).split())[:80]
+        if not name:
+            raise ValueError("type a name first")
+        try:
+            dist = float(str(d.get("dist", "")).replace(",", "."))
+        except ValueError:
+            raise ValueError("choose a distance")
+        if not 0.05 <= dist <= 20:
+            raise ValueError("distance 0.05-20 m")
+        line, what = "object %.2f 0 0 %s" % (dist, name), "%s at %.2f m" % (name, dist)
+    j.quick_sent += 1
+    j.quick_t, j.quick_what = time.time(), what
+    j.send("")
+    j.send(line)
+    j.send("")
+    _cache.pop("gt", None)
+    return "recording " + what
+
+
+def discard_capture(d):
+    clip = str(d.get("clip", ""))
+    cap = os.path.join(SDIR, "gt", "captures.csv")
+    if not re.match(r"^F\d{3,}$", clip) or not os.path.exists(cap):
+        raise ValueError("unknown capture")
+    with open(cap) as f:
+        fields = next(csv.reader(f))
+    with lock, open(cap, "a", newline="") as f:
+        csv.DictWriter(f, fieldnames=fields, extrasaction="ignore").writerow(
+            {"clip_id": clip, "status": "superseded", "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "mode": "free",
+             "note": "discarded on the control page"})
+    _cache.pop("gt", None)
+    return "discarded " + clip
+
+
 def act(d):
     a = d.get("action")
     if a == "make_plan":
         return make_object_plan(d)
+    if a == "quick":
+        return quick_capture(d)
+    if a == "discard":
+        return discard_capture(d)
     if a == "check":
         start_job("rec", "check", "topic check", "rover/scripts/drive_session.sh check")
     elif a == "record":

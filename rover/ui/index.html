@@ -48,11 +48,21 @@ input.s{width:62px}input.m{width:120px}
 @media (max-width:700px){.cols2{grid-template-columns:minmax(0,1fr)}}
 .span2{grid-column:1/-1}
 kbd{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.hide{display:none!important}
+.tabs button{padding:6px 14px;font-weight:600}.tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.views.single{grid-template-columns:minmax(0,1fr)}
+#capcard label{font-weight:600;display:block;margin:10px 0 4px}
+#qstatus{font-size:18px;text-align:center;padding:14px}
+#qstatus.go{background:var(--warnbg);color:var(--warn)}#qstatus.done{background:var(--okbg);color:var(--ok)}#qstatus.err{background:var(--badbg);color:var(--bad)}
+.chip{display:inline-block;padding:1px 7px;margin:2px;border-radius:99px;background:var(--okbg);color:var(--ok);font-size:12px}
+.chip.warn{background:var(--warnbg);color:var(--warn)}
+tr.gone td{color:var(--muted);text-decoration:line-through}
 </style>
 </head>
 <body>
 <header>
   <h1>Rover day <span id="session" class="muted"></span></h1>
+  <span class="row tabs"><button id="tab1" onclick="setTab(1)">Capture</button><button id="tab2" onclick="setTab(2)">Checklist &amp; more</button></span>
   <span id="clock" class="pill">clock</span>
   <span id="disk" class="pill">disk</span>
   <span id="svc" class="row"></span>
@@ -70,9 +80,9 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding
         <select id="range"><option>3</option><option selected>5</option><option>10</option><option>20</option></select></span></h2>
       <div class="views"><img id="cam" alt="camera"><img id="bev" alt="LiDAR top view"></div>
     </div>
-    <div class="card" id="jobrec"></div>
-    <div class="card" id="jobgt"></div>
-    <div class="card">
+    <div class="card t2" id="jobrec"></div>
+    <div class="card t2" id="jobgt"></div>
+    <div class="card t2">
       <h2>Recordings <span class="muted" style="text-transform:none">rates from ros2 bag info; OK = every stream at full rate</span></h2>
       <table><thead><tr><th>time</th><th>bag</th><th>MB</th><th>s</th><th>rates [Hz]</th><th></th></tr></thead><tbody id="recs"></tbody></table>
       <div class="row" style="margin-top:10px">
@@ -85,7 +95,25 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding
     </div>
   </div>
   <div style="display:grid;gap:14px;align-content:start">
-    <div class="cols2">
+    <div class="card t1" id="capcard">
+      <h2>Capture <span id="capstate" class="pill">session off</span></h2>
+      <div class="row"><button class="primary big" id="capstart" onclick="post({action:'gt',mode:'free'})">Start capture session</button>
+        <button class="big" id="capstop" onclick="post({action:'stop',slot:'gt'})">Stop session</button></div>
+      <p class="muted" style="margin:8px 0 0">Object straight ahead, facing the car. Distance = on the floor, from the tape cross to the object's front.</p>
+      <label for="qname">Name</label>
+      <input id="qname" list="qnames" autocomplete="off" style="width:100%;font-size:17px;padding:8px" placeholder="e.g. stop sign" onkeydown="if(event.key==='Enter')quick()">
+      <datalist id="qnames"></datalist>
+      <label for="qdist">Distance</label>
+      <div class="row"><select id="qdist" style="font-size:17px;padding:7px"><option value="0.3">0.3 m</option><option value="0.5">0.5 m</option><option value="0.75">0.75 m</option><option value="1.0" selected>1.0 m</option><option value="1.25">1.25 m</option><option value="1.5">1.5 m</option><option value="1.75">1.75 m</option><option value="2.0">2.0 m</option><option value="2.5">2.5 m</option><option value="3.0">3.0 m</option><option value="3.5">3.5 m</option><option value="4.0">4.0 m</option><option value="5.0">5.0 m</option></select>
+        <button class="primary" id="qrec" onclick="quick()" style="flex:1;font-size:19px;padding:12px">● Record</button></div>
+      <div class="row" style="margin-top:8px"><button id="qempty" onclick="quick(true)">Record empty scene</button>
+        <span class="muted">nothing in front, nobody in view: once at the start and after moving the car</span></div>
+      <div id="qstatus" class="prompt" style="margin-top:12px">Press "Start capture session"</div>
+      <h2 style="margin-top:14px">Done per object</h2><div id="qsum" class="muted">nothing yet</div>
+      <h2 style="margin-top:14px">Captures <span id="qcount" class="muted" style="text-transform:none"></span></h2>
+      <div style="max-height:380px;overflow:auto"><table><tbody id="qlist"></tbody></table></div>
+    </div>
+    <div class="cols2 t2">
       <div class="card"><h2>Sensors</h2><table id="rates"></table></div>
       <div class="card"><h2>Joystick</h2>
         <div>pressed: <b id="joyp" class="mono">–</b></div>
@@ -94,7 +122,7 @@ kbd{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding
         Push the stick gently: full stick = 5 m/s command (the car reaches ~3.7 m/s). <b class="bad">Never press R1</b> (autonomy). Recording and captures: buttons on this page.</p>
       </div>
     </div>
-    <div class="card"><h2>Today's checklist</h2><div id="checklist"></div></div>
+    <div class="card t2"><h2>Today's checklist</h2><div id="checklist"></div></div>
   </div>
 </main>
 <div id="toast"></div>
@@ -124,7 +152,7 @@ const SECTIONS = [
   {id:"c_wave1", t:"Optional: timing check, wave the board sharply in/out of view 5× (offset already known: −3.3 ms)", rec:{label:"wave1", secs:30, profile:"sync"}},
  ]},
  {t:"D · Straight-on distance series", items:[
-  {id:"d_series", t:"Distance series: one line per object (sign, traffic light, later the other car) with a short description. Every object gets every distance, straight ahead, facing the car. Distance = floor, tape cross → object front. New objects only at the bottom", objplan:true, gt:{mode:"plan", plan:"objects"}},
+  {id:"d_series", t:"Distance captures in the Capture tab: empty scene once, then every sign / light: name + distance + Record (straight ahead, facing the car; floor distance tape cross → object front)", capTab:true},
   {id:"d_hits", t:"Note whether the LiDAR hits the object at 0.3, 0.5 and 1 m (each capture prints rough LiDAR hits)"},
   {id:"d_sizes", t:"Object sizes: plate height + width of every sign type (mm), traffic light, car"},
  ]},
@@ -140,7 +168,7 @@ const SECTIONS = [
   {id:"g_drives", t:"~3 min each, slow (≤ 0.8 m/s), different routes, every sign seen from the front. Drive with the joystick; start and end on the same taped spot, still for 5 s",
    rec:{label:"drive1", secs:180, profile:"drive", series:"drive", n:3}},
   {id:"g_mark", t:"Optional during drives: time markers (Marker button on this page)", gt:{mode:"mark"}},
-  {id:"g_free", t:"Optional: stop anywhere, tape, capture, then type 'class distance lateral' per object", gt:{mode:"free"}},
+  {id:"g_free", t:"Optional: captures anywhere in the city: stop the car, measure, Capture tab (name + distance + Record)", capTab:true},
  ]},
  {t:"G2 · Measurements for the map", items:[
   {id:"m_sketch", t:"Hand sketch from above: roads, junctions, buildings, sign/light IDs, driving direction"},
@@ -269,24 +297,72 @@ function render(){
       if(p&&p.per)h+="<br>"+p.per.map(([n,d,t],i)=>`<span class="${d===t?"ok":""}">${i+1}. ${esc(n)} ${d}/${t}</span>`).join(" · ")}
     if(it.objplan){if(!dirty.objlist&&document.activeElement!==$("objlist")&&vals.objects!=null)$("objlist").value=vals.objects;
       if(!dirty.dists&&document.activeElement!==$("dists")&&vals.distances!=null)$("dists").value=vals.distances}
-    if(it.gt&&it.gt.mode==="free")h+=`${S.gt.free} free captures`;
+    if(it.capTab)h+=`${S.gt.free} captures so far (Capture tab)`;
     if(it.gt&&it.gt.mode==="mark")h+=`${S.gt.markers} markers`;
     $("h_"+it.id).innerHTML=h;
   });$("secc"+si).textContent=a+"/"+s.items.length;$("secc"+si).className="pill "+(a===s.items.length?"ok":"")});
   $("pbar").style.width=(100*nd/nt)+"%";$("ptext").textContent=nd+"/"+nt;
+  renderCapture(vals);
   document.querySelectorAll("[data-val]").forEach(inp=>{if(document.activeElement!==inp&&vals[inp.dataset.val]!=null)inp.value=vals[inp.dataset.val]});
   $("bk").textContent=`mkdir -p ~/Desktop/thesis/rover-data && rsync -a --info=progress2 ${CAR}:/media/f1tenth/KARTIK/rover/${S.session} ~/Desktop/thesis/rover-data/ && du -sh ~/Desktop/thesis/rover-data/${S.session}`;
   $("recs").innerHTML=S.recordings.slice().reverse().map(r=>`<tr><td class="mono">${r.time}</td><td class="mono">${r.name}</td><td>${r.size_mb}</td>
     <td>${r.check?r.check.duration:"…"}</td><td class="mono">${r.check?r.check.rates:"recording…"}</td>
     <td>${r.check?`<span class="pill ${r.check.ok?"ok":"bad"}">${r.check.ok?"OK":"CHECK"}</span>`:""}</td></tr>`).join("")||`<tr><td colspan=6 class="muted">none yet</td></tr>`;
 }
+// ---------------- Capture tab
+function setTab(n){
+  document.querySelectorAll(".t1").forEach(e=>e.classList.toggle("hide",n!==1));
+  document.querySelectorAll(".t2").forEach(e=>e.classList.toggle("hide",n!==2));
+  $("tab1").classList.toggle("on",n===1);$("tab2").classList.toggle("on",n===2);
+  $("bev").classList.toggle("hide",n===1);document.querySelector(".views").classList.toggle("single",n===1);
+  try{localStorage.setItem("roverTab",String(n))}catch(e){}
+}
+function quick(empty){
+  const d=empty?{action:"quick",empty:true}:{action:"quick",name:$("qname").value,dist:$("qdist").value};
+  post(d).then(j=>{if(j&&j.msg&&j.msg.startsWith("recording"))setTimeout(poll,200)});
+}
+function renderCapture(vals){
+  const j=S.jobs.gt,free=j&&j.running&&j.title==="capture free",other=j&&j.running&&!free;
+  const ready=free&&j.lines.some(l=>l.startsWith("=== free mode")),q=free?j.quick:null,busy=q&&q.busy;
+  $("capstate").textContent=other?"busy: "+j.title:ready?"session running":free?"starting…":"session off";
+  $("capstate").className="pill "+(ready?"ok":free||other?"warn":"");
+  $("capstart").disabled=!!(j&&j.running);$("capstop").disabled=!free;
+  $("qrec").disabled=$("qempty").disabled=!ready||busy;
+  const list=S.gt.free_list||[],st=$("qstatus");let msg,cls="";
+  if(other){msg="Another capture ("+j.title+") is running: quit it in the Checklist tab first";cls="err"}
+  else if(!free){msg=j&&j.rc!=null&&j.title==="capture free"&&j.rc!==0?"Session ended with an error, see the log in the Checklist tab":'Press "Start capture session"'}
+  else if(!ready)msg="Starting… connecting to all sensors (about 5 s)";
+  else if(busy){const a=q.age||0;cls="go";
+    msg=a<2?`Step out of view! (${(2-a).toFixed(0)} s)  ·  ${q.what}`:a<5.3?`Recording, stay still… ${(5.3-a).toFixed(0)} s  ·  ${q.what}`:`Saving ${q.what}…`}
+  else{const last=list.filter(r=>r.final!=="superseded").slice(-1)[0];
+    if(last&&q&&q.age!=null&&q.age<60){const ok=last.final==="ok";cls=ok?"done":"err";
+      msg=`${ok?"✓ Saved":"⚠ Saved with a warning (stream missing or car moved): check the log"} ${last.clip_id}: ${last.object_class==="empty"?"empty scene":esc(last.note)+" at "+(+last.distance_m).toFixed(2)+" m"}${last.rough_lidar_hits!==""&&last.object_class!=="empty"?" · LiDAR hits "+last.rough_lidar_hits:""}`}
+    else msg="Ready: type a name, choose the distance, press Record"}
+  st.innerHTML=msg;st.className="prompt "+cls;
+  // names for the dropdown of the name field
+  const names=[...new Set(list.filter(r=>r.object_class!=="empty").map(r=>r.note).concat((vals.objects||"").split("\n")).filter(x=>x))];
+  const dl=names.map(n=>`<option value="${esc(n)}">`).join("");if($("qnames").innerHTML!==dl)$("qnames").innerHTML=dl;
+  // per object: which distances are done
+  const kept=list.filter(r=>r.final==="ok"||r.final==="check"),per={};let empties=0;
+  kept.forEach(r=>{if(r.object_class==="empty"){empties++;return}(per[r.note]=per[r.note]||[]).push(r)});
+  $("qsum").innerHTML=(empties?`<div>empty scene ×${empties}</div>`:"")+(Object.keys(per).map(n=>`<div><b>${esc(n)}</b> `+
+    per[n].sort((a,b)=>a.distance_m-b.distance_m).map(r=>`<span class="chip ${r.final==="ok"?"":"warn"}">${(+r.distance_m).toFixed(2)}</span>`).join("")+"</div>").join("")||(empties?"":"nothing yet"));
+  $("qcount").textContent=kept.length?`(${kept.length})`:"";
+  $("qlist").innerHTML=list.slice().reverse().map(r=>{const gone=r.final==="superseded";
+    return `<tr class="${gone?"gone":""}"><td class="mono">${r.clip_id}</td><td class="mono">${(r.time||"").slice(11,16)}</td>
+    <td>${r.object_class==="empty"?"<i>empty scene</i>":esc(r.note)}</td><td>${r.object_class==="empty"?"":(+r.distance_m).toFixed(2)+" m"}</td>
+    <td>${gone?"discarded":`<span class="pill ${r.final==="ok"?"ok":"bad"}">${r.final}</span>`}</td>
+    <td class="muted">${r.object_class!=="empty"&&r.rough_lidar_hits!==""?"LiDAR "+r.rough_lidar_hits:""}</td>
+    <td>${gone?"":`<button onclick="if(confirm('Discard ${r.clip_id}?'))post({action:'discard',clip:'${r.clip_id}'})">Discard</button>`}</td></tr>`}).join("");
+}
+
 async function poll(){
   try{const r=await fetch("/api/status?t="+Date.now());S=await r.json();render()}
   catch(e){$("clock").textContent="car not reachable";$("clock").className="pill bad"}
 }
 function setStreams(){$("cam").src=$("camMode").value==="overlay"?"/overlay.mjpg":"/camera.mjpg?fps="+$("fps").value;$("bev").src="/lidar.mjpg?r="+$("range").value}
 $("fps").onchange=setStreams;$("range").onchange=setStreams;$("camMode").onchange=setStreams;
-buildChecklist();setStreams();poll();setInterval(poll,1000);
+buildChecklist();let tab=1;try{tab=+localStorage.getItem("roverTab")||1}catch(e){}setTab(tab);setStreams();poll();setInterval(poll,1000);
 </script>
 </body>
 </html>
