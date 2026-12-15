@@ -1,0 +1,116 @@
+{
+ "description": "car06 camera-LiDAR extrinsic, final = mean of runs A and B (2026-12-11, AprilGrid 6x6 tag36h11 88 mm)",
+ "parent_frame": "livox_frame",
+ "child_frame": "oak_rgb_camera_optical_frame",
+ "convention": "p_livox = R * p_cam + t ; camera optical frame: x right, y down, z forward",
+ "T_livox_cam": [
+  [
+   -0.007316,
+   -0.012551,
+   0.999894,
+   0.055286
+  ],
+  [
+   -0.99993,
+   -0.0092,
+   -0.007431,
+   0.024087
+  ],
+  [
+   0.009292,
+   -0.999879,
+   -0.012483,
+   -0.023457
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "translation_m": [
+  0.0553,
+  0.0241,
+  -0.0235
+ ],
+ "quaternion_xyzw": [
+  0.503579,
+  -0.502643,
+  0.501007,
+  -0.492697
+ ],
+ "rpy_deg_relative_to_straight_forward": [
+  -0.53,
+  0.72,
+  -0.43
+ ],
+ "uncertainty_1sigma_approx": {
+  "translation_mm": {
+   "x": 1,
+   "y": 3,
+   "z": 4
+  },
+  "rotation_deg": 0.1
+ },
+ "time_offset_ms": -3.3,
+ "time_offset_note": "camera stamp + (-3.3 ms) = LiDAR clock; gyro cross-correlation r = 0.998",
+ "camera_in_base_link_m": [
+  0.3253,
+  0.0241,
+  0.0865
+ ],
+ "base_link_to_livox_assumed": [
+  0.27,
+  0.0,
+  0.11
+ ],
+ "static_tf_ros2": "ros2 run tf2_ros static_transform_publisher 0.0553 0.0241 -0.0235 0.503579 -0.502643 0.501007 -0.492697 livox_frame oak_rgb_camera_optical_frame",
+ "runs": {
+  "A": {
+   "translation_m": [
+    0.0547336283972639,
+    0.02367797480850669,
+    -0.026625394351395437
+   ],
+   "rpy_deg": [
+    -0.5386288837004307,
+    0.688288268747883,
+    -0.40565243388015726
+   ],
+   "n_poses": 19,
+   "loo_max_shift_mm": 5.7477437618757055,
+   "loo_max_rot_deg": 0.48591129105898895
+  },
+  "B": {
+   "translation_m": [
+    0.0558391988509853,
+    0.024495696628621864,
+    -0.02028925351568413
+   ],
+   "rpy_deg": [
+    -0.5263132779423715,
+    0.742219940678932,
+    -0.44598788979271425
+   ],
+   "n_poses": 18,
+   "loo_max_shift_mm": 6.826875767534922,
+   "loo_max_rot_deg": 0.45948240369298704
+  },
+  "C": {
+   "translation_m": [
+    0.055976449704999445,
+    0.01919843040306419,
+    -0.0190174892984198
+   ],
+   "rpy_deg": [
+    -0.6228015833977739,
+    0.8322740380981304,
+    -0.3465132451871382
+   ],
+   "n_poses": 12,
+   "loo_max_shift_mm": 5.963923686064137,
+   "loo_max_rot_deg": 0.4936350652479796
+  }
+ }
+}

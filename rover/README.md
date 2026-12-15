@@ -21,6 +21,20 @@ Test everything on the car once before the real rover day.
 
 Everything on the car is written to `~/kartik/rover/<date>/` (`bags/`, `gt/`, `meta/`, `logs/`, `bags.csv`).
 
+## Since 2026-12-15: USB stick, control page, car06 calibration
+- **Storage:** the car's disk is 92 % full, so the repo clone and all data live on the USB stick `/media/f1tenth/KARTIK`
+  (exFAT, ~110 MB/s). `~/kartik/roboracer-multimodal-traffic-perception` and `~/kartik/rover` are symlinks to it, so all
+  paths in this README still work. Sync code from the Mac with `git push car main` (remote `car` =
+  `f1tenth@172.29.0.129:/media/f1tenth/KARTIK/roboracer-multimodal-traffic-perception`, `updateInstead`).
+- **Control page** (`ui/`): on the Mac run `rover/ui/open_ui.sh` → http://localhost:8090 (SSH tunnel; the server runs on the
+  car in screen `ui`, localhost only). Live camera (optionally with LiDAR points drawn on it), LiDAR top view, topic rates,
+  the day's checklist with Record / Stop / Capture buttons (runs `drive_session.sh` and `gt.sh`), and a rate check of every
+  bag. Captures started from the page ignore the joystick buttons (the joystick only drives: hold L1, never R1).
+  Ticks and typed values: `<session>/ui_progress.json`; job output: `<session>/logs/ui_jobs.log`.
+- **Calibration:** `config/calib/car06/` (Kaidong Guo, 2026-12-11): factory intrinsics confirmed, camera–LiDAR extrinsic,
+  time offset −3.3 ms, car dynamics. Replaces steps B2/B3 of the protocol as long as the mounts are unchanged; check with
+  the page's "camera + LiDAR" view. Car geometry in `config/topics.env` comes from it.
+
 ## Camera: own bridge instead of depthai-ros (2026-12-09, tested on the car)
 depthai-ros 2.7.1 and depthai ≤ 2.30 don't detect the OAK-D Pro W 97's sensors; depthai 2.34 does but has no Python 3.8 build, and Foxy's rclpy is 3.8-only. So `rover/scripts/oak.sh` starts `camera/oak_bridge_node.py` (Python 3.8, rclpy), which runs `camera/oak_bridge_proc.py` (Python 3.9 + depthai 2.34 from `~/kartik/tmp/dai234`, unpacked wheels, nothing installed) and publishes:
 `/oak/rgb/image_raw` (bgr8 1280×800), `/oak/rgb/image_raw/compressed` (only `MJPEG=true`), `/oak/left|right/image_raw` (mono8, raw/unrectified), `/oak/stereo/image_raw` (16UC1 mm, aligned to RGB), `/oak/*/camera_info` (factory calibration, rational_polynomial, first 8 of 14 coeffs), `/oak/imu/data` (100 Hz). IR projector off unless `LASER=0.5`. The full factory calibration JSON is written to `~/kartik/rover/<SESSION>/meta/` at every start (copy: `config/oak_factory_calib.json`).

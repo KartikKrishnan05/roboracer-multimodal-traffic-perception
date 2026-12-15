@@ -1,0 +1,13 @@
+run t in livox_frame [mm]        rpy [deg]                poses   LOO mm  LOO deg    div
+A   [ 54.7  23.7 -26.6]          [-0.54  0.69 -0.41]         19      5.7     0.49   0.64
+B   [ 55.8  24.5 -20.3]          [-0.53  0.74 -0.45]         18      6.8     0.46   0.64
+C   [ 56.   19.2 -19. ]          [-0.62  0.83 -0.35]         12      6.0     0.49   0.58
+
+pairwise difference                 d_t [mm]  d_rot [deg]  image shift [px]: 1 m / 3 m / 5 m (max)
+A   vs B                                 6.5       0.07              3.6 / 0.9 / 0.5
+A   vs C                                 8.9       0.18              4.3 / 0.7 / 0.8
+B   vs C                                 5.4       0.17              2.3 / 1.1 / 1.2
+
+A = 1. Kalibrierung: Start = Handmessung (4.5/2.5/-3 cm), jedes 3. Bild, 19 Posen
+B = unabhaengig: Start = Null (0,0,0 / 0,0,0 deg), jedes 2. Bild, 18 Posen, Zeitversatz neu gerechnet (-3.3 ms)
+C = unabhaengig: Start absichtlich falsch (15/-8/8 cm, 3/-5/4 deg), jedes 5. Bild, 12 Posen
