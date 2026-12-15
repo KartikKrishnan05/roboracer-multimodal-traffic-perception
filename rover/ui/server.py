@@ -32,7 +32,8 @@ ROS_SRC = ("source /opt/ros/foxy/setup.bash && source $HOME/f1tenth_ws_3dlidar/i
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 LABEL_OK = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 PROFILES = ("calib", "sync", "static", "drive", "lidar")
-PLANS = {"short": os.path.join(ROVER, "plans", "plan_short.csv"),
+PLANS = {"objects": os.path.join(SDIR, "meta", "plan_objects.csv"),   # built on the page (object list x distances)
+         "short": os.path.join(ROVER, "plans", "plan_short.csv"),
          "calib": os.path.join(SDIR, "meta", "plan_calib.csv")}
 for d in ("bags", "gt", "meta", "logs"):
     os.makedirs(os.path.join(SDIR, d), exist_ok=True)
@@ -404,6 +405,15 @@ def gt_summary():
             ids = [r["clip_id"] for r in csv.DictReader(open(p))]
             plans[k] = {"done": sum(1 for i in ids if last.get(i) in ("ok", "skipped", "check")), "total": len(ids),
                         "check": sum(1 for i in ids if last.get(i) == "check")}
+            if k == "objects":
+                per = collections.OrderedDict()
+                for r in csv.DictReader(open(p)):
+                    if r["series"] == "G0":
+                        continue
+                    e = per.setdefault(r["object_id"], [0, 0])
+                    e[1] += 1
+                    e[0] += last.get(r["clip_id"]) in ("ok", "skipped", "check")
+                plans[k]["per"] = [[name, d, t] for name, (d, t) in per.items()]
     free = sum(1 for k in last if k.startswith("F"))
     mk = os.path.join(SDIR, "gt", "markers.csv")
     markers = sum(1 for _ in open(mk)) if os.path.exists(mk) else 0
@@ -442,8 +452,67 @@ def gt_args():
     return " ".join(shlex.quote(a) for a in args)
 
 
+PLAN_FIELDS = ["clip_id", "series", "object_class", "object_id", "distance_m", "lateral_m", "angle_deg", "projector",
+               "window_s", "instruction"]
+
+
+def captured_object_indices():
+    cap = os.path.join(SDIR, "gt", "captures.csv")
+    out = set()
+    if os.path.exists(cap):
+        for r in csv.DictReader(open(cap)):
+            m = re.match(r"^D(\d\d)_", r["clip_id"])
+            if m and r["status"] in ("ok", "check", "skipped"):
+                out.add(int(m.group(1)))
+    return out
+
+
+def make_object_plan(d):
+    """Distance series for any list of objects: empty scene (G0) + every object at every distance, straight ahead.
+    Clip ids D<object no.>_<cm> are tied to the object's position in the list: only append new objects at the end."""
+    j = jobs.get("gt")
+    if j is not None and j.running():
+        raise ValueError("quit the running capture first, then save the list")
+    objs = [" ".join(o.split()) for o in str(d.get("objects", "")).splitlines() if o.strip()]
+    if not objs or len(objs) > 60 or any(len(o) > 80 for o in objs):
+        raise ValueError("list 1-60 objects, one per line (max 80 characters each)")
+    try:
+        dists = sorted(set(round(float(x.replace(",", ".")), 2) for x in re.split(r"[\s;/]+", str(d.get("distances", "")).strip()) if x))
+    except ValueError:
+        raise ValueError("distances: numbers in m separated by spaces, e.g. 0.3 0.5 1 2")
+    if not dists or any(not 0.1 <= x <= 10 for x in dists):
+        raise ValueError("distances: 0.1-10 m, separated by spaces")
+    old = progress.get("values", {}).get("objects", "").splitlines()
+    for i in sorted(captured_object_indices()):
+        if i > len(objs) or (i <= len(old) and objs[i - 1] != " ".join(old[i - 1].split())):
+            raise ValueError("object %d (%s) already has captures: keep it at line %d unchanged, add new objects at the end"
+                             % (i, old[i - 1] if i <= len(old) else "?", i))
+    rows = [dict(clip_id="G0_objects", series="G0", object_class="empty", object_id="", distance_m="", lateral_m="",
+                 angle_deg="", projector="off", window_s="5",
+                 instruction="EMPTY scene: remove all objects in front of the car, nobody in view (background picture)")]
+    for i, o in enumerate(objs, 1):
+        for x in dists:
+            rows.append(dict(clip_id="D%02d_%03d" % (i, round(x * 100)), series="G1", object_class="object", object_id=o,
+                             distance_m="%.2f" % x, lateral_m="0", angle_deg="0", projector="off", window_s="3.0",
+                             instruction="OBJECT %d/%d: %s  at %.2f m straight ahead (front face %.2f m from the tape cross, facing the car)"
+                                         % (i, len(objs), o, x, x)))
+    tmp = PLANS["objects"] + ".tmp"
+    with open(tmp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=PLAN_FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, PLANS["objects"])
+    with lock:
+        progress.setdefault("values", {}).update(objects="\n".join(objs), distances=" ".join("%g" % x for x in dists))
+        save_progress(progress)
+    _cache.pop("gt", None)
+    return "saved: %d objects x %d distances + empty scene = %d captures" % (len(objs), len(dists), len(rows))
+
+
 def act(d):
     a = d.get("action")
+    if a == "make_plan":
+        return make_object_plan(d)
     if a == "check":
         start_job("rec", "check", "topic check", "rover/scripts/drive_session.sh check")
     elif a == "record":
@@ -462,6 +531,8 @@ def act(d):
             plan = d.get("plan")
             if plan not in PLANS:
                 raise ValueError("unknown plan")
+            if plan == "objects" and not os.path.exists(PLANS["objects"]):
+                raise ValueError("save the object list first")
             pre = ""
             if plan == "calib" and not os.path.exists(PLANS["calib"]):
                 pre = "python3 rover/scripts/make_plan.py --series X1,X2,X3 --out %s && " % shlex.quote(PLANS["calib"])

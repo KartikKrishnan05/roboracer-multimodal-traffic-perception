@@ -30,7 +30,7 @@ button{font:inherit;border:1px solid var(--line);background:var(--card);color:va
 button:hover:not(:disabled){border-color:var(--acc)}button:disabled{opacity:.4;cursor:default}
 button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button.danger{background:var(--bad);border-color:var(--bad);color:#fff}
 button.big{padding:9px 16px;font-size:15px}
-input,select{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+input,select,textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:3px 6px}
 input.s{width:62px}input.m{width:120px}
 .log{font:12px/1.35 var(--mono);background:var(--bg);border-radius:6px;padding:8px;height:210px;overflow:auto;white-space:pre-wrap;margin-top:8px}
 .prompt{font-size:16px;font-weight:600;padding:8px 10px;border-radius:6px;background:var(--accbg);margin:8px 0;white-space:pre-wrap}
@@ -124,7 +124,7 @@ const SECTIONS = [
   {id:"c_wave1", t:"Optional: timing check, wave the board sharply in/out of view 5× (offset already known: −3.3 ms)", rec:{label:"wave1", secs:30, profile:"sync"}},
  ]},
  {t:"D · Straight-on distance series", items:[
-  {id:"d_series", t:"Empty scene, then sign, light, car at 0.3–3 m (25 rows). Distance = floor, tape cross → object front", gt:{mode:"plan", plan:"short"}},
+  {id:"d_series", t:"Distance series: one line per object (sign, traffic light, later the other car) with a short description. Every object gets every distance, straight ahead, facing the car. Distance = floor, tape cross → object front. New objects only at the bottom", objplan:true, gt:{mode:"plan", plan:"objects"}},
   {id:"d_hits", t:"Note whether the LiDAR hits the object at 0.3, 0.5 and 1 m (each capture prints rough LiDAR hits)"},
   {id:"d_sizes", t:"Object sizes: plate height + width of every sign type (mm), traffic light, car"},
  ]},
@@ -163,6 +163,7 @@ const SECTIONS = [
 ];
 
 let S = null; const $ = id => document.getElementById(id); const dirty = {};
+function toastOk(m){const t=$("toast");t.style.background="var(--ok)";t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>{t.style.display="none";t.style.background=""},4000)}
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",6000)}
 async function post(d){
   try{const r=await fetch("/api/action",{method:"POST",body:JSON.stringify(d)});const j=await r.json();if(!r.ok)toast(j.msg);poll();return j}
@@ -188,7 +189,11 @@ function buildChecklist(){
       if(it.check) ctl=`<button class="recbtn" onclick="post({action:'check'})">Run check</button>`;
       if(it.rec) ctl=`<input class="m" id="lab_${it.id}" value="${it.rec.label}" oninput="dirty['${it.id}']=1"> <input class="s" id="sec_${it.id}" value="${it.rec.secs}"> s · ${it.rec.profile}
         <button class="primary recbtn" onclick="rec($('lab_${it.id}').value,$('sec_${it.id}').value,'${it.rec.profile}');dirty['${it.id}']=0">Record</button>`;
-      if(it.gt) ctl=`<button class="primary gtbtn" onclick='post(${JSON.stringify(Object.assign({action:"gt"},it.gt))})'>Start ${it.gt.mode==="plan"?"plan":it.gt.mode+" mode"}</button>`;
+      if(it.objplan) ctl=`<div style="width:100%"><textarea id="objlist" rows="6" style="width:100%" oninput="dirty.objlist=1"
+          placeholder="stop sign, octagon, plate 60 mm&#10;zone 30 sign, round&#10;traffic light A (3 lamps)"></textarea></div>
+        distances [m] <input id="dists" style="width:220px" value="0.3 0.5 0.75 1 1.5 2 2.5 3" oninput="dirty.dists=1">
+        <button onclick="post({action:'make_plan',objects:$('objlist').value,distances:$('dists').value}).then(j=>{if(j&&j.msg&&j.msg.startsWith('saved')){dirty.objlist=dirty.dists=0;toastOk(j.msg)}})">Save list</button> `;
+      if(it.gt) ctl+=`<button class="primary gtbtn" onclick='post(${JSON.stringify(Object.assign({action:"gt"},it.gt))})'>Start ${it.gt.mode==="plan"?"plan":it.gt.mode+" mode"}</button>`;
       if(it.fields) ctl=it.fields.map(([k,p])=>`<input class="s" style="width:96px" data-val="${k}" placeholder="${p}" title="${p}">`).join(" ");
       if(it.cmd) ctl=`<div class="mono" style="user-select:all;background:var(--bg);padding:6px;border-radius:6px;margin-top:3px" id="bk"></div>`;
       el.innerHTML=`<input type="checkbox" onchange="post({action:'tick',id:'${it.id}',done:this.checked})">
@@ -260,7 +265,10 @@ function render(){
       h+=rs.map(r=>!r.check?`<span class="warn">${r.name} (in progress / no info)</span>`:
         `<span class="${r.check.ok?"ok":"bad"}">${r.name} ${r.check.ok?"OK":"low: "+r.check.low.join(",")}</span>`).join(" · ");
     }
-    if(it.gt&&it.gt.plan){const p=S.gt.plans[it.gt.plan];h+=p?`<b>${p.done}/${p.total}</b> captured${p.check?` · <span class="bad">${p.check} say check</span>`:""}`:"plan is created at start"}
+    if(it.gt&&it.gt.plan){const p=S.gt.plans[it.gt.plan];h+=p?`<b>${p.done}/${p.total}</b> captured${p.check?` · <span class="bad">${p.check} say check</span>`:""}`:(it.objplan?"type the objects, then Save list":"plan is created at start");
+      if(p&&p.per)h+="<br>"+p.per.map(([n,d,t],i)=>`<span class="${d===t?"ok":""}">${i+1}. ${esc(n)} ${d}/${t}</span>`).join(" · ")}
+    if(it.objplan){if(!dirty.objlist&&document.activeElement!==$("objlist")&&vals.objects!=null)$("objlist").value=vals.objects;
+      if(!dirty.dists&&document.activeElement!==$("dists")&&vals.distances!=null)$("dists").value=vals.distances}
     if(it.gt&&it.gt.mode==="free")h+=`${S.gt.free} free captures`;
     if(it.gt&&it.gt.mode==="mark")h+=`${S.gt.markers} markers`;
     $("h_"+it.id).innerHTML=h;
