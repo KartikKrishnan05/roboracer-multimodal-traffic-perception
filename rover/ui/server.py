@@ -682,9 +682,9 @@ except Exception:  # noqa: BLE001
 
 
 def drive_note(d):
-    """Route description per drive (Drives tab), e.g. 'clockwise outer loop, roundabout twice'."""
+    """Note per drive or car trip (Drives tab), e.g. 'clockwise outer loop' or where the 2nd car stood."""
     lab = str(d.get("label", ""))
-    if not re.match(r"^drive\d{1,2}$", lab):
+    if not re.match(r"^(drive|cartrip)\d{1,2}$", lab):
         raise ValueError("unknown drive")
     with lock:
         drives.setdefault(lab, {})["note"] = " ".join(str(d.get("note", "")).split())[:400]
