@@ -506,9 +506,9 @@ const DMODES={
  car:{pre:"cartrip",name:"Car trip",head:"Trips around the 2nd car",goal:5,secs:[["45","45 s"],["60","1 min",1],["90","1.5 min"],["","until I press Stop"]],warn:12,
   t1:"Place the 2nd car, our car ~3 m in front of it",b1:"A <b>new position for every trip</b>, like real traffic: 1 parked at the road side · 2 in our lane ahead · 3 oncoming in the other lane · 4 at a junction / roundabout · 5 partly hidden (behind a sign, building corner or the cones). The 2nd car stays still and switched off.",
   t3:"Drive around it",b3:"Hold <b>L1</b>, slow (<b>≤ 0.5 m/s</b>). Approach from far (~3 m) to close (~0.3 m), pass it, see it from the front, side and back. Keep it in the camera view most of the time; walk behind our car, not between the two cars.",
-  t4:"Stop, stand still 5 s",b4:"Anywhere with a clear view of the 2nd car (the page warns you 12 s before the end).",
+  t4:"Stop, stand still 5 s",b4:"Ideally with the 2nd car in view: a second still moment to check the car's position at the end (optional; the page warns you 12 s before the end).",
   t5:"Note where the 2nd car stood",ph5:"e.g. parked at the road side next to sign 12, facing the roundabout; partly hidden behind sign 7",
-  back:"FINISH, STOP WITH THE CAR IN VIEW",backsub:"and stand still for the last 5 s"}};
+  back:"FINISH AND STOP",backsub:"stand still for the last 5 s, 2nd car in view if easy"}};
 let dmode="drive";try{dmode=localStorage.getItem("roverDmode")==="car"?"car":"drive"}catch(e){}
 const DM=()=>DMODES[dmode];
 let selDrive=null;
