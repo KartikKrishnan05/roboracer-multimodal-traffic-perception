@@ -12,4 +12,4 @@ extra=()
 for a in "$@"; do extra+=("$a"); done
 exec python3 "$DIR/camera/oak_bridge_node.py" --ros-args \
   -p fps:=${FPS:-15.0} -p mjpeg:=${MJPEG:-false} -p laser:=${LASER:-0.0} -p align:=${ALIGN:-rgb} \
-  -p calib_dir:="$HOME/kartik/rover/$SESSION/meta" "${extra[@]}"
+  -p calib_dir:="${ROVER_ROOT:-$HOME/kartik/rover}/$SESSION/meta" "${extra[@]}"

@@ -493,7 +493,7 @@ function renderStops(){
 }
 
 // ---------------- Drives tab
-let selDrive=null;
+let selDrive=null,grow={mb:-1,t:0};
 const driveLab=n=>"drive"+n;
 const driveNum=l=>+l.slice(5);
 const curDrive=()=>selDrive||"drive1";
@@ -536,6 +536,11 @@ function renderDrives(){
   else if(last&&last.check.ok){ph="✓ "+l+" recorded OK";tm=mmss(last.check.duration);sub=esc(last.name)+" · now note the route below";cls="go";stepNow=4}
   else if(last){ph="⚠ Recording incomplete";sub="low: "+esc(last.check.low.join(", "))+" · record again";cls="back"}
   else{ph="Ready";sub="car on the start mark, then press Record"}
+  if(mine&&!j.stopping&&j.sub_age!=null){  // is the bag really growing on disk? (12-16: the stick dropped off and nothing was saved)
+    const cur=rs[rs.length-1],mb=cur&&!cur.check?cur.size_mb:0,now=Date.now();
+    if(mb!==grow.mb)grow={mb,t:now};
+    sub+=` · saved so far <b>${(mb/1000).toFixed(1)} GB</b>`;
+    if(j.sub_age>15&&now-grow.t>10000){ph="⚠ NOT SAVING";tm="";sub=`the recording file stopped growing at ${(mb/1000).toFixed(1)} GB: stop the car, press Stop now and tell Claude`;cls="back"}}
   $("dph").textContent=ph;$("dtm").textContent=tm;$("dsub").innerHTML=sub;$("dbig").className=cls;
   const ok=last&&last.check&&last.check.ok;
   $("drec").disabled=!!running||!!(last&&!last.check);$("dstop").disabled=!mine||j.stopping;$("dsecs").disabled=!!running;
