@@ -446,6 +446,26 @@ def gt_summary():
     return {"plans": plans, "free": free, "markers": markers, "free_list": free_list[-300:]}
 
 
+growth = {"name": None, "size": -1, "t": 0.0}
+
+
+def bag_live():
+    """Size of the bag being recorded right now and seconds since it last grew, measured on the car
+    (not in the browser, whose polls stall when the car's Wi-Fi drops while driving)."""
+    j = jobs.get("rec")
+    if not j or not j.running() or j.t_sub is None:
+        return None
+    path = os.path.join(SDIR, "bags.csv")
+    rows = [r for r in csv.reader(open(path)) if len(r) >= 4] if os.path.exists(path) else []
+    if not rows:
+        return None
+    name = rows[-1][1]
+    size, now = dir_size(os.path.join(SDIR, "bags", name)), time.time()
+    if name != growth["name"] or size != growth["size"]:
+        growth.update(name=name, size=size, t=now)
+    return {"name": name, "mb": round(size / 1e6), "stalled_s": round(now - growth["t"], 1)}
+
+
 def status(client_ms):
     du = shutil.disk_usage(ROVER_ROOT)
     return {
@@ -459,7 +479,7 @@ def status(client_ms):
                 "age": round(time.time() - joy["t"], 1) if joy["t"] else None},
         "jobs": {k: (j.state() if j else None) for k, j in jobs.items()},
         "progress": progress,
-        "stops": stops, "drives": drives,
+        "stops": stops, "drives": drives, "bag_live": bag_live(),
         "speed": {"v": round(odom["v"], 2), "age": round(time.time() - odom["t"], 1) if odom["t"] else None},
         "recordings": cached("recs", 4, recordings),
         "gt": cached("gt", 3, gt_summary),
