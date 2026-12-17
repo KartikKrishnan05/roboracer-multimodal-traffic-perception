@@ -1,0 +1,34 @@
+# car06 parameters for f1tenth_gym (single-track model "st"). Made by Claude, 2026-12-17.
+# Measured values come from Kaidong Guo's driving-dynamics report of 2026-12-11
+# (thesis repo data/calibration/car06_2026-12-11/car06_Fahrdynamik_DE.md, credit it when used).
+# Everything marked "gym default" is the f1tenth_gym default and NOT measured on car06.
+params:
+  # wheelbase lf + lr = 0.33 m (measured, report: "Radstand 0,33 m"); split lf/lr in the gym default ratio
+  # (0.15875 / 0.33020), the car's centre of gravity was not measured
+  lf: 0.1587
+  lr: 0.1713
+  # steering limit: full lock ~0.35 rad, turning radius 0.95 m (measured; the gym default is 0.4189)
+  s_min: -0.35
+  s_max: 0.35
+  # speed: the 2026-12-16 drives reached ~1.24 m/s (wheel odometry); capped for the 0.75 m city roads
+  v_min: -1.0
+  v_max: 2.0
+  # gym defaults (not measured on car06): mass, inertia, tyre stiffness, friction, CoG height, steering rate, accel
+  mu: 1.0489
+  C_Sf: 4.718
+  C_Sr: 5.4562
+  h: 0.074
+  m: 3.74
+  I: 0.04712
+  sv_min: -3.2
+  sv_max: 3.2
+  v_switch: 7.319
+  a_max: 9.51
+  # footprint for collisions: gym defaults, car06's outline was not measured yet (measure and put it here)
+  width: 0.31
+  length: 0.58
+# LiDAR mounting: base_link -> livox_frame x = 0.27 m (tf_static of the 2026-12-16 session)
+lidar_x_in_base_link: 0.27
+# Height of the car incl. the LiDAR, for the driving map (obstacles above it do not block the car): estimate, not
+# measured: LiDAR centre 0.16 m above the floor (from the LiDAR map) + upper half of the Mid-360. Measure on the car.
+height_m: 0.20
