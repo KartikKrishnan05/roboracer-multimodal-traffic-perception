@@ -35,17 +35,24 @@ def quat_from_R(R):
 
 
 class VoxelAccumulator:
-    """Keeps one averaged point per voxel (x, y, z, intensity) and the number of hits."""
+    """Keeps one averaged point per voxel (x, y, z, intensity), the number of hits, and the first/last time the
+    voxel was seen (stamps in s). The time span separates things that were there only for a while (a person
+    standing next to the car) from the fixed city."""
 
     def __init__(self, voxel):
         self.voxel = voxel
         self.keys = np.zeros((0, 3), np.int32); self.sums = np.zeros((0, 4)); self.hits = np.zeros(0)
+        self.t_first = np.zeros(0); self.t_last = np.zeros(0)
         self.buf = []
 
-    def add(self, pts4, weights=None):
-        """weights = hits each point stands for (1 for raw points; the voxel hits when merging maps)."""
-        w = np.ones(len(pts4)) if weights is None else np.asarray(weights, np.float64)
-        self.buf.append(np.column_stack([pts4 * w[:, None], w]))
+    def add(self, pts4, weights=None, t_first=None, t_last=None):
+        """weights = hits each point stands for (1 for raw points; the voxel hits when merging maps).
+        t_first/t_last: scalar (frame stamp) or per-point arrays (when merging maps); NaN if unknown."""
+        n = len(pts4)
+        w = np.ones(n) if weights is None else np.asarray(weights, np.float64)
+        tf = np.broadcast_to(np.nan if t_first is None else np.asarray(t_first, np.float64), (n,))
+        tl = np.broadcast_to(tf if t_last is None else np.asarray(t_last, np.float64), (n,))
+        self.buf.append(np.column_stack([pts4 * w[:, None], w, tf, tl]))
         if sum(len(b) for b in self.buf) > 3_000_000:
             self.flush()
 
@@ -53,18 +60,26 @@ class VoxelAccumulator:
         if not self.buf:
             return
         b = np.concatenate(self.buf); self.buf = []
-        p, w = b[:, :4], b[:, 4]
+        p, w, tf, tl = b[:, :4], b[:, 4], b[:, 5], b[:, 6]
         k = np.floor(p[:, :3] / w[:, None] / self.voxel).astype(np.int32)
         allk = np.concatenate([self.keys, k]); alls = np.concatenate([self.sums, p]); allh = np.concatenate([self.hits, w])
+        allf = np.concatenate([self.t_first, tf]); alll = np.concatenate([self.t_last, tl])
         uk, inv = np.unique(allk, axis=0, return_inverse=True)
         inv = inv.ravel()
         s = np.zeros((len(uk), 4)); np.add.at(s, inv, alls)
         h = np.bincount(inv, weights=allh, minlength=len(uk))
-        self.keys, self.sums, self.hits = uk, s, h
+        f = np.full(len(uk), np.inf); np.fmin.at(f, inv, allf)
+        l = np.full(len(uk), -np.inf); np.fmax.at(l, inv, alll)
+        f[~np.isfinite(f)] = np.nan; l[~np.isfinite(l)] = np.nan
+        self.keys, self.sums, self.hits, self.t_first, self.t_last = uk, s, h, f, l
 
     def result(self):
         self.flush()
         return self.sums / self.hits[:, None], self.hits
+
+    def times(self):
+        self.flush()
+        return self.t_first, self.t_last
 
 
 def main():
@@ -78,8 +93,15 @@ def main():
     ap.add_argument("--icp_voxel", type=float, default=0.08, help="m; KISS-ICP voxel size (city scale, not street scale)")
     ap.add_argument("--map_voxel", type=float, default=0.02, help="m; voxel size of the saved map")
     ap.add_argument("--max_frames", type=int, default=0)
+    ap.add_argument("--images_out", help="also save every --image_every-th RGB frame here (original JPEG bytes, "
+                    "named <stamp_ns>.jpg) + camera_info.json, for the camera-based 3D model")
+    ap.add_argument("--image_topic", default="/oak/rgb/image_raw/compressed")
+    ap.add_argument("--image_info_topic", default="/oak/rgb/camera_info")
+    ap.add_argument("--image_every", type=int, default=3, help="15 fps camera: 3 -> 5 fps")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    if a.images_out:
+        os.makedirs(a.images_out, exist_ok=True)
 
     cfg = KISSConfig()
     cfg.data.min_range, cfg.data.max_range, cfg.data.deskew = a.min_range, a.max_range, True
@@ -89,8 +111,22 @@ def main():
     icp = KissICP(cfg)
     acc = VoxelAccumulator(a.map_voxel)
 
-    t0 = time.time(); poses = []; odom = []; n = 0
-    for topic, mt, t, msg in bagio.Bag(a.bag).messages([a.lidar_topic, a.odom_topic]):
+    t0 = time.time(); poses = []; odom = []; n = 0; n_img = 0; n_img_saved = 0; info_saved = False
+    topics = [a.lidar_topic, a.odom_topic] + ([a.image_topic, a.image_info_topic] if a.images_out else [])
+    for topic, mt, t, msg in bagio.Bag(a.bag).messages(topics):
+        if topic == a.image_topic:
+            if n_img % a.image_every == 0:
+                data, ext = bagio.compressed_bytes(msg)
+                with open(os.path.join(a.images_out, "%d%s" % (bagio.stamp_ns(msg, t), ext)), "wb") as f:
+                    f.write(data)
+                n_img_saved += 1
+            n_img += 1
+            continue
+        if topic == a.image_info_topic:
+            if not info_saved:
+                json.dump(bagio.to_plain(msg, max_arr=1000), open(os.path.join(a.images_out, "camera_info.json"), "w"), indent=1)
+                info_saved = True
+            continue
         if topic == a.odom_topic:
             p = msg.pose.pose.position; q = msg.pose.pose.orientation
             odom.append((bagio.stamp_ns(msg, t) * 1e-9, p.x, p.y, 2 * np.arctan2(q.z, q.w), msg.twist.twist.linear.x))
@@ -107,8 +143,8 @@ def main():
         world = frame @ T[:3, :3].T + T[:3, 3]
         if len(world) != len(inten):  # preprocess dropped points (range edge): intensity no longer lines up
             inten = np.full(len(world), np.nan)
-        acc.add(np.column_stack([world, inten]))
         stamp = bagio.stamp_ns(msg, t) * 1e-9
+        acc.add(np.column_stack([world, inten]), t_first=stamp)
         poses.append((stamp, *T[:3, 3], *quat_from_R(T[:3, :3])))
         n += 1
         if n % 500 == 0:
@@ -116,15 +152,17 @@ def main():
         if a.max_frames and n >= a.max_frames:
             break
 
-    pts, hits = acc.result()
+    pts, hits = acc.result(); tf, tl = acc.times()
     np.savetxt(os.path.join(a.out, "poses_tum.txt"), np.array(poses), fmt="%.9f")
     np.savetxt(os.path.join(a.out, "odom.csv"), np.array(odom), fmt="%.6f", delimiter=",", header="stamp_s,x,y,yaw,v", comments="")
     np.savez_compressed(os.path.join(a.out, "map_points.npz"), x=pts[:, 0].astype(np.float32), y=pts[:, 1].astype(np.float32),
-                        z=pts[:, 2].astype(np.float32), intensity=pts[:, 3].astype(np.float32), hits=hits.astype(np.int32))
+                        z=pts[:, 2].astype(np.float32), intensity=pts[:, 3].astype(np.float32), hits=hits.astype(np.int32),
+                        t_first=tf, t_last=tl)
     P = np.array(poses)
     info = dict(bag=os.path.abspath(a.bag), frames=n, odom_msgs=len(odom), map_voxels=int(len(pts)), seconds=round(time.time() - t0, 1),
                 path_length_m=float(np.sum(np.linalg.norm(np.diff(P[:, 1:4], axis=0), axis=1))) if n > 1 else 0.0,
-                args=vars(a), method="KISS-ICP %s" % __import__("kiss_icp").__version__)
+                args=vars(a), method="KISS-ICP %s" % __import__("kiss_icp").__version__,
+                images_seen=n_img, images_saved=n_img_saved)
     json.dump(info, open(os.path.join(a.out, "run.json"), "w"), indent=1)
     print(json.dumps(info, indent=1))
 

@@ -20,7 +20,9 @@ from scipy.spatial import cKDTree
 def load(d, min_hits):
     m = np.load(os.path.join(d, "map_points.npz"))
     k = m["hits"] >= min_hits
-    return np.stack([m["x"], m["y"], m["z"]], 1)[k].astype(np.float64), m["intensity"][k], m["hits"][k], np.loadtxt(os.path.join(d, "poses_tum.txt"))
+    tf = m["t_first"][k] if "t_first" in m else None; tl = m["t_last"][k] if "t_last" in m else None
+    return (np.stack([m["x"], m["y"], m["z"]], 1)[k].astype(np.float64), m["intensity"][k], m["hits"][k],
+            np.loadtxt(os.path.join(d, "poses_tum.txt")), tf, tl)
 
 
 def voxel_down(p, v):
@@ -75,13 +77,13 @@ def main():
     sys_path = os.path.dirname(os.path.abspath(__file__)); import sys; sys.path.insert(0, sys_path)
     from lidar_odometry import VoxelAccumulator, quat_from_R
 
-    ref_p, ref_i, ref_h, ref_poses = load(a.maps[0], a.min_hits)
+    ref_p, ref_i, ref_h, ref_poses, ref_tf, ref_tl = load(a.maps[0], a.min_hits)
     ref_d = voxel_down(ref_p, a.icp_voxel)
     acc = VoxelAccumulator(a.map_voxel)
     info = dict(reference=a.maps[0], drives=[])
     all_poses = []
     for k, d in enumerate(a.maps):
-        p, inten, hits, poses = (ref_p, ref_i, ref_h, ref_poses) if k == 0 else load(d, a.min_hits)
+        p, inten, hits, poses, tf, tl = (ref_p, ref_i, ref_h, ref_poses, ref_tf, ref_tl) if k == 0 else load(d, a.min_hits)
         T = np.eye(4); rms = 0.0; npair = 0
         if k > 0:
             T0 = np.eye(4)
@@ -89,7 +91,7 @@ def main():
                 y = np.radians(a.init_yaw_deg[k - 1]); T0[:2, :2] = [[np.cos(y), -np.sin(y)], [np.sin(y), np.cos(y)]]
             T, rms, npair = icp(voxel_down(p, a.icp_voxel), ref_d, T0)
         q = p @ T[:3, :3].T + T[:3, 3]
-        acc.add(np.column_stack([q, inten]), weights=hits)
+        acc.add(np.column_stack([q, inten]), weights=hits, t_first=tf, t_last=tl)
         for row in poses:
             Tp = T @ tum_to_T(row)
             all_poses.append((k, row[0], *Tp[:3, 3], *quat_from_R(Tp[:3, :3])))
@@ -100,9 +102,10 @@ def main():
                                    start_end_gap_xy_m=float(gap), end_yaw_deg=float(yaw_end)))
         print(os.path.basename(d), "icp rms %.3f m, pairs %d, t %s, yaw %.2f deg, start-end gap %.2f m, end yaw %.1f deg"
               % (rms, npair, np.round(T[:3, 3], 3), info["drives"][-1]["yaw_deg"], gap, yaw_end), flush=True)
-    pts, hits = acc.result()
+    pts, hits = acc.result(); tf, tl = acc.times()
     np.savez_compressed(os.path.join(a.out, "map_points.npz"), x=pts[:, 0].astype(np.float32), y=pts[:, 1].astype(np.float32),
-                        z=pts[:, 2].astype(np.float32), intensity=pts[:, 3].astype(np.float32), hits=hits.astype(np.int32))
+                        z=pts[:, 2].astype(np.float32), intensity=pts[:, 3].astype(np.float32), hits=hits.astype(np.int32),
+                        t_first=tf, t_last=tl)
     P = np.array(all_poses)
     np.savetxt(os.path.join(a.out, "poses_tum.txt"), P[:, 1:], fmt="%.9f")
     np.savetxt(os.path.join(a.out, "poses_drive.txt"), P[:, 0], fmt="%d")
