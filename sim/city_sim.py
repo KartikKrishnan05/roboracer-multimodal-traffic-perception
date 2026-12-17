@@ -251,7 +251,8 @@ def main():
     print("drive%d route %.1f m: %s after %.1f m (%.0f %%), sim time %.1f s (real %.1f s); "
           "distance to the recorded path: mean %.3f m, max %.3f m"
           % (a.drive, len(path) * 0.05,
-             "CONTACT at x=%.2f y=%.2f" % contact[1:] if contact else ("finished" if pp.done() else "time limit"),
+             "CONTACT at x=%.2f y=%.2f" % contact[1:] if contact else ("finished" if pp.done() else
+                                                               "window closed" if view and view.quit else "time limit"),
              done_m, 100 * done_m / (len(path) * 0.05), t, time.time() - wall, err.mean(), err.max()))
     if a.on_contact == "ghost":
         print("ghost mode: %d contacts, %.1f s in contact" % (len(events), P[:, 6].sum() * 0.01))
