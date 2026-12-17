@@ -24,15 +24,24 @@ Pitfalls found on 2026-12-17:
 ## Run
 
 ```bash
-python sim/city_sim.py                     # window, follows drive1 at 0.8 m/s
-python sim/city_sim.py --drive 4 --speed 1.0
-python sim/city_sim.py --headless --out run.csv
+conda activate f1tenth
+cd ~/Desktop/thesis/roboracer-multimodal-traffic-perception
+python sim/city_sim.py --on_contact ghost            # window, follows drive1 at 0.8 m/s, drives on through contacts
+python sim/city_sim.py --drive 4 --speed 1.0          # default: stops at the first contact (the real test)
+python sim/city_sim.py --headless --out run.csv       # no window, log poses + contacts
+python sim/city_sim.py --snapshot frame.png           # no visible window, saves the last frame
 ```
+Window (own pygame viewer): green = recorded route, blue = driven trail, blue box = car (red on contact),
+orange = simulated 2D LiDAR scan, red circles = contacts. Keys: SPACE pause, +/- sim speed (0.25–16×), ESC quit.
+Runs on macOS (tested 2026-12-17, Apple Silicon) and should run the same on Linux.
 
 Maps are read from the thesis repo next to this one (`bachelorthesis/data/city_map_2026-12-16/lidar_map/sim/`).
 `city_map_drive.yaml` (obstacles only up to the car's height) is used when it exists, else `city_map.yaml`.
 
 ## Behaviour of the gym to know
+- The gym's own renderer (`render_mode="human"`) draws non-square maps transposed (it creates the map surface as
+  (rows, cols), pygame expects (width, height)), so `city_sim.py` uses its own viewer. The physics are not affected:
+  contacts happen exactly at obstacles of the map.
 - The map is passed as a `Track` object. By name, the gym downloads unknown tracks from api.f1tenth.org.
 - The gym needs a reference line for its reset functions; the route is set as `raceline`/`centerline`.
 - `done` is also set after two laps past the start pose; the routes pass the start mark often, so it is ignored.
@@ -50,3 +59,6 @@ the map, not by the controller:
    with `--max_h` = car height (`height_m` in `car06.yaml`).
 With the start blob cleared in memory (probe only), the runs reached 13–27 % of the route before touching sign blobs
 along the top road (x 4.6–6.3, y 0.3–0.56).
+With `--on_contact ghost` all four routes finish (mean 7–10 cm from the recorded path). Some contacts are the
+controller's fault, not the map's: at 0.8 m/s with 0.5 m lookahead, pure pursuit cuts the inside of tight curves
+(e.g. next to the square block).

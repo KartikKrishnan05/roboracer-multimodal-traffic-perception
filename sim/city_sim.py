@@ -16,9 +16,10 @@ Install (once, conda env on the Mac; see sim/README.md):
   pip install --no-deps <f1tenth_gym v1.0.0 source>   (github.com/f1tenth/f1tenth_gym, branch v1.0.0)
 
 Run:
-  python sim/city_sim.py                      # window, follows drive1
+  python sim/city_sim.py                      # window (own viewer), follows drive1, stops at the first contact
   python sim/city_sim.py --drive 4 --speed 1.0
   python sim/city_sim.py --headless --out run.csv   # no window, log poses + collisions
+  python sim/city_sim.py --on_contact ghost   # drive on through contacts (while the map has false obstacles)
 """
 import argparse, csv, os, time
 
@@ -40,6 +41,80 @@ def load_track(map_yaml):
                      negate=m["negate"], occupied_thresh=m["occupied_thresh"], free_thresh=m["free_thresh"])
     stem, ext = os.path.splitext(os.path.join(os.path.dirname(os.path.abspath(map_yaml)), m["image"]))
     return Track(spec=spec, occupancy_map=occ, filepath=stem, ext=ext)
+
+
+class Viewer:
+    """Own pygame window (the gym 1.0.0 renderer transposes non-square maps: it makes the map surface as
+    (rows, cols), pygame expects (width, height)). Shows map, route, driven trail, car, simulated 2D scan, contacts.
+    Keys: SPACE pause, +/- speed, ESC or closing the window ends the run."""
+
+    def __init__(self, map_yaml, car_len, car_wid, max_px=1300, snapshot=None):
+        import pygame
+        self.pg = pygame
+        m = yaml.safe_load(open(map_yaml))
+        img = np.array(Image.open(os.path.join(os.path.dirname(map_yaml), m["image"])).convert("L"))  # row 0 = max y
+        self.res, (self.ox, self.oy) = m["resolution"], m["origin"][:2]
+        self.H, self.W = img.shape
+        self.s = min(max_px / self.W, (max_px * 0.62) / self.H)  # screen px per map cell
+        if snapshot:
+            os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+        pygame.init()
+        self.screen = pygame.display.set_mode((int(self.W * self.s), int(self.H * self.s) + 28))
+        pygame.display.set_caption("car06 in the model city (f1tenth_gym)")
+        rgb = np.stack([np.where(img < 128, 40, 245)] * 3, -1).astype(np.uint8)
+        self.bg = pygame.transform.smoothscale(pygame.surfarray.make_surface(rgb.transpose(1, 0, 2)),
+                                               (int(self.W * self.s), int(self.H * self.s)))
+        self.font = pygame.font.SysFont("menlo", 15)
+        self.L, self.Wc = car_len, car_wid
+        self.trail = []; self.paused = False; self.rate = 1.0; self.quit = False; self.snapshot = snapshot
+
+    def px(self, x, y):
+        return ((np.asarray(x) - self.ox) / self.res * self.s, (self.H - (np.asarray(y) - self.oy) / self.res) * self.s)
+
+    def pt(self, x, y):
+        qx, qy = self.px(x, y)
+        return int(qx), int(qy)
+
+    def events(self):
+        for e in self.pg.event.get():
+            if e.type == self.pg.QUIT or (e.type == self.pg.KEYDOWN and e.key == self.pg.K_ESCAPE):
+                self.quit = True
+            elif e.type == self.pg.KEYDOWN and e.key == self.pg.K_SPACE:
+                self.paused = not self.paused
+            elif e.type == self.pg.KEYDOWN and e.unicode in "+=":
+                self.rate = min(16.0, self.rate * 2)
+            elif e.type == self.pg.KEYDOWN and e.unicode == "-":
+                self.rate = max(0.25, self.rate / 2)
+
+    def draw(self, path, pose, scan, angles, t, v, contact, n_contacts, contacts_xy, status=""):
+        pg = self.pg; x, y, yaw = pose
+        self.trail.append((x, y))
+        self.screen.blit(self.bg, (0, 0))
+        pg.draw.lines(self.screen, (60, 170, 60), False, np.column_stack(self.px(path[:, 0], path[:, 1])).tolist(), 1)
+        if len(self.trail) > 1:
+            tr = np.array(self.trail[::3] + [self.trail[-1]])
+            pg.draw.lines(self.screen, (40, 90, 230), False, np.column_stack(self.px(tr[:, 0], tr[:, 1])).tolist(), 2)
+        if scan is not None:
+            k = slice(None, None, 6); a = yaw + angles[k]; r = np.minimum(scan[k], 10.0)
+            for qx, qy in np.column_stack(self.px(x + r * np.cos(a), y + r * np.sin(a))):
+                pg.draw.circle(self.screen, (240, 150, 0), (int(qx), int(qy)), 2)
+        for cx, cy in contacts_xy:
+            pg.draw.circle(self.screen, (220, 0, 0), self.pt(cx, cy), 4, 1)
+        c, s_ = np.cos(yaw), np.sin(yaw)
+        corners = [(x + c * dx - s_ * dy, y + s_ * dx + c * dy)
+                   for dx, dy in ((self.L / 2, self.Wc / 2), (self.L / 2, -self.Wc / 2), (-self.L / 2, -self.Wc / 2), (-self.L / 2, self.Wc / 2))]
+        pg.draw.polygon(self.screen, (220, 0, 0) if contact else (20, 60, 200), [self.pt(*p) for p in corners])
+        pg.draw.line(self.screen, (255, 255, 255), self.pt(x, y), self.pt(x + c * self.L / 2, y + s_ * self.L / 2), 2)
+        bar = pg.Rect(0, int(self.H * self.s), self.screen.get_width(), 28); pg.draw.rect(self.screen, (25, 25, 25), bar)
+        txt = "t %6.1f s   v %.2f m/s   contacts %d   x%.2g   %s   [SPACE pause, +/- speed, ESC quit]" % (
+            t, v, n_contacts, self.rate, "PAUSED" if self.paused else status)
+        self.screen.blit(self.font.render(txt, True, (230, 230, 230)), (8, int(self.H * self.s) + 6))
+        pg.display.flip()
+
+    def close(self):
+        if self.snapshot:
+            self.pg.image.save(self.screen, self.snapshot)
+        self.pg.quit()
 
 
 def recorded_route(traj_csv, drive, lidar_x, step=0.05):
@@ -95,10 +170,25 @@ def main():
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--out", help="CSV log: t, x, y, yaw, steer, speed, collision")
     ap.add_argument("--max_time", type=float, default=600.0, help="s of sim time")
+    ap.add_argument("--on_contact", choices=["stop", "ghost"], default="stop",
+                    help="stop: end the run at the first contact (default, the test). ghost: flag contacts but drive on "
+                         "through them, to watch a whole route while the map still has false obstacles")
+    ap.add_argument("--hold", type=float, default=0.0, help="s to keep the window open after the run (0 = until closed)")
+    ap.add_argument("--snapshot", help="save the last frame of the window as PNG (runs without a visible window)")
     a = ap.parse_args()
 
     import gymnasium as gym
     from f1tenth_gym.envs.track.raceline import Raceline
+    if a.on_contact == "ghost":
+        # The gym's RaceCar.check_ttc stops the car on contact by zeroing state[3:] (speed AND heading).
+        # Ghost mode keeps its contact test (check_ttc_jit) but only flags the contact.
+        import f1tenth_gym.envs.base_classes as bc
+
+        def check_ttc_flag_only(self, current_scan):
+            self.in_collision = bc.check_ttc_jit(current_scan, self.state[3], self.scan_angles, self.cosines,
+                                                 self.side_distances, self.ttc_thresh)
+            return self.in_collision
+        bc.RaceCar.check_ttc = check_ttc_flag_only
     car = yaml.safe_load(open(a.car))
     track = load_track(a.map)
     path, heading = recorded_route(a.trajectory, a.drive, car["lidar_x_in_base_link"])
@@ -108,34 +198,52 @@ def main():
         "map": track, "num_agents": 1, "timestep": 0.01, "integrator": "rk4", "model": "st",
         "control_input": ["speed", "steering_angle"], "observation_config": {"type": "kinematic_state"},
         "params": car["params"], "reset_config": {"type": None}},
-        render_mode=None if a.headless else "human")
+        render_mode=None)  # own Viewer instead of the gym renderer
 
     wb = car["params"]["lf"] + car["params"]["lr"]
     pp = PurePursuit(path, wb, a.lookahead, a.speed, car["params"]["s_max"])
     start = np.array([[path[0, 0], path[0, 1], heading[0]]])
 
-    if not a.headless:
-        def draw_route(r):
-            r.render_lines(path, color=(0, 128, 0), size=1)
-        env.unwrapped.add_render_callback(draw_route)
+    view = None
+    if not a.headless or a.snapshot:
+        from f1tenth_gym.envs.base_classes import RaceCar
+        view = Viewer(a.map, car["params"]["length"], car["params"]["width"], snapshot=a.snapshot)
 
     obs, _ = env.reset(options={"poses": start})
-    log = []; t = 0.0; contact = None; wall = time.time()
+    log = []; t = 0.0; contact = None; events = []; was = False; wall = time.time()
     # The gym's `done` is also set after two laps past the start pose, and the recorded routes loop past the start
     # mark many times, so `done` is ignored. Contact = the gym's collision flag (iTTC check of a box wheelbase x
-    # `width` around the pose against the map). The run stops at the first contact: on contact the gym zeroes
-    # state[3:], which includes the heading, so driving on after a contact is meaningless.
+    # `width` around the pose against the map). Default: the run stops at the first contact (on contact the gym zeroes
+    # state[3:], which includes the heading). --on_contact ghost: contacts are counted and the car drives on.
+    next_frame = time.time(); o = obs["agent_0"]
     while t < a.max_time and not pp.done():
+        if view:
+            view.events()
+            if view.quit:
+                break
+            if view.paused:
+                view.draw(path, (o["pose_x"], o["pose_y"], o["pose_theta"]), None, None, t, 0.0, False, len(events),
+                          [e[1:] for e in events]); time.sleep(0.05); continue
         o = obs["agent_0"]
         steer, v, goal = pp(o["pose_x"], o["pose_y"], o["pose_theta"])
         obs, _, _, _, _ = env.step(np.array([[steer, v]]))
         t += 0.01
         col = bool(env.unwrapped.collisions[0])
         log.append((round(t, 2), o["pose_x"], o["pose_y"], o["pose_theta"], steer, v, int(col)))
-        if not a.headless:
-            env.render()
-        if col:
-            contact = (t, o["pose_x"], o["pose_y"])
+        if view and round(t * 100) % 3 == 0:  # ~33 frames per sim second, paced to real time x rate
+            view.draw(path, (o["pose_x"], o["pose_y"], o["pose_theta"]), env.unwrapped.sim.agent_scans[0],
+                      RaceCar.scan_angles, t, float(o["linear_vel_x"]), col, len(events) + (col and not was),
+                      [e[1:] for e in events], "ghost" if a.on_contact == "ghost" else "")
+            if not a.snapshot:
+                next_frame += 0.03 / view.rate
+                time.sleep(max(0.0, next_frame - time.time()))
+        if col and not was:
+            events.append((t, o["pose_x"], o["pose_y"]))
+            if a.on_contact == "ghost":
+                print("contact at t=%.1f s, x=%.2f y=%.2f (ghost: driving on)" % events[-1])
+        was = col
+        if col and a.on_contact == "stop":
+            contact = events[-1]
             break
     P = np.array(log)
     err = np.min(np.linalg.norm(P[:, None, 1:3] - path[None, ::4], axis=2), axis=1)
@@ -145,6 +253,17 @@ def main():
           % (a.drive, len(path) * 0.05,
              "CONTACT at x=%.2f y=%.2f" % contact[1:] if contact else ("finished" if pp.done() else "time limit"),
              done_m, 100 * done_m / (len(path) * 0.05), t, time.time() - wall, err.mean(), err.max()))
+    if a.on_contact == "ghost":
+        print("ghost mode: %d contacts, %.1f s in contact" % (len(events), P[:, 6].sum() * 0.01))
+    if view:
+        status = ("CONTACT, stopped" if contact else "finished") + " - close the window or press ESC"
+        end = time.time() + (a.hold if a.hold > 0 else 1e9)
+        while not view.quit and not a.snapshot and time.time() < end:
+            view.events()
+            view.draw(path, (o["pose_x"], o["pose_y"], o["pose_theta"]), None, None, t, 0.0, bool(contact), len(events),
+                      [e[1:] for e in events], status)
+            time.sleep(0.05)
+        view.close()
     if a.out:
         with open(a.out, "w", newline="") as f:
             w = csv.writer(f); w.writerow(["t", "x", "y", "yaw", "steer", "speed", "collision"]); w.writerows(log)
