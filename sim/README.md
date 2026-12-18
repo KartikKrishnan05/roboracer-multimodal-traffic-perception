@@ -52,9 +52,9 @@ Maps are read from the thesis repo next to this one (`bachelorthesis/data/city_m
 ## Status 2026-12-17
 Pure pursuit follows the recorded routes to ~6 cm mean distance, but every run stops at a contact caused by
 the map, not by the controller:
-1. Right next to the start mark there is a blob that is most likely the car's own rear body: while standing,
-   the LiDAR sees it at 0.35–0.5 m, and the 0.35 m range filter does not remove it. Fix: a self-filter in
-   `src/mapping/lidar_odometry.py`, then rebuild the maps.
+1. Right next to the start mark there is a blob. First guess was the car's own body, but that is wrong: the car's
+   own returns are all within 0.26 m and already removed by the 0.35 m range filter (`src/mapping/ego_mask.py`,
+   2026-12-17), and the blob is seen over minutes of each drive. Probably a real object; to be checked in the camera frames.
 2. Sign plates and traffic-light arms above the car are in the 0.03–0.60 m obstacle band. Fix: the driving map
    with `--max_h` = car height (`height_m` in `car06.yaml`).
 With the start blob cleared in memory (probe only), the runs reached 13–27 % of the route before touching sign blobs

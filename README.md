@@ -10,6 +10,10 @@ Code for Kartik Krishnan's bachelor thesis (TUM AVS). Experiment guide: `docs/ex
 - **Code repo:** `roboracer-multimodal-traffic-perception` (GitHub `origin`). Sync to the Thor with `git pull` there before building.
 - FPS measured on the Thor is not FPS on the car's Orin Nano; measure deployment speed on the car.
 
+## City map, 2D sim, 3D splat (Mac)
+
+All commands in order: `COMMANDS.md`.
+
 ## Rover data collection (ROS 2 Foxy, on the car)
 
 Recording, joystick ground-truth capture, on-site check and extraction: see `rover/README.md`.
