@@ -147,7 +147,7 @@ nohup $BRUSH $W/splat_data_12 --with-viewer \
 ### 4c. Look at a result
 
 ```bash
-$BRUSH $W/splat_out_12/city_30000.ply      # opens the viewer with the trained splat
+$BRUSH $W/splat_out_12/city_30000.ply --with-viewer   # opens the viewer with the trained splat (without --with-viewer it exits at once)
 ```
 
 ---
