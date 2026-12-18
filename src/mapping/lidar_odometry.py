@@ -90,6 +90,9 @@ def main():
     ap.add_argument("--odom_topic", default="/odom_ego")
     ap.add_argument("--min_range", type=float, default=0.35, help="m; drops returns from the car itself")
     ap.add_argument("--max_range", type=float, default=15.0, help="m; the hall is ~15 m across")
+    ap.add_argument("--max_z", type=float, default=None,
+                    help="m above the LiDAR (sensor frame); drop points higher than this (hall walls/ceiling) to speed up ICP. "
+                         "The city is <= 0.6 m tall, the LiDAR 0.16 m above the floor. Default: keep all")
     ap.add_argument("--icp_voxel", type=float, default=0.08, help="m; KISS-ICP voxel size (city scale, not street scale)")
     ap.add_argument("--map_voxel", type=float, default=0.02, help="m; voxel size of the saved map")
     ap.add_argument("--max_frames", type=int, default=0)
@@ -135,6 +138,8 @@ def main():
         xyz = np.stack([pc["x"], pc["y"], pc["z"]], 1).astype(np.float64)
         r = np.linalg.norm(xyz, axis=1)
         keep = np.isfinite(r) & (r > a.min_range) & (r < a.max_range)
+        if a.max_z is not None:
+            keep &= xyz[:, 2] < a.max_z
         xyz, inten = xyz[keep], pc["intensity"][keep].astype(np.float64)
         ts = pc["timestamp"][keep].astype(np.float64)
         ts = (ts - ts.min()) / max(ts.max() - ts.min(), 1.0)  # per-point time, normalised to [0, 1] in the frame

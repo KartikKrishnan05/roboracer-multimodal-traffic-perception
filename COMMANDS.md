@@ -59,6 +59,7 @@ python $CODE/src/mapping/lidar_odometry.py $BAGS/08_drive_drive4 --out maps/driv
     done; echo DONE >> maps/status.txt' > maps/run.out 2>&1 &
   ```
 - Do not run this at the same time as Brush training: both slow down a lot.
+- Faster option, not yet tested: `--max_z 1.0` drops points more than 1 m above the LiDAR (hall walls/ceiling; ~53 % of the points, the city is ≤ 0.6 m). The 2D maps are unaffected (they use 0.03–0.6 m). To test: 600 frames of drive1 with and without it (`--max_frames 600`), and compare the time and the poses.
 
 ---
 
@@ -148,6 +149,17 @@ nohup $BRUSH $W/splat_data_12 --with-viewer \
 ```bash
 $BRUSH $W/splat_out_12/city_30000.ply      # opens the viewer with the trained splat
 ```
+
+---
+
+### Pause / resume a running training
+
+```bash
+P=$(pgrep -f "brush_app /Users" | head -1)
+kill -STOP $P     # pause (survives closing the lid; a restart or shutdown ends it)
+kill -CONT $P     # resume, with the charger in
+```
+If the process is gone, nothing is lost up to the last export: open the newest `splat_out_12/city_<step>.ply` (4c), or train again.
 
 ---
 
