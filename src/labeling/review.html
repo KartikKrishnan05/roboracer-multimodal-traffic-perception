@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Box review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.35 -apple-system,system-ui,sans-serif;background:#16181b;color:#ddd;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;gap:12px;align-items:center;padding:6px 10px;background:#0d0e10;border-bottom:1px solid #2a2d31;flex-wrap:wrap}
+header select,header button,header input{background:#25282d;color:#ddd;border:1px solid #3a3e44;border-radius:4px;padding:3px 7px;font:inherit}
+header button:hover{background:#30343a}
+#prog{flex:1;min-width:200px;height:8px;background:#25282d;border-radius:4px;overflow:hidden;cursor:pointer;position:relative}
+#progbar{height:100%;background:#3fa36b}
+#main{flex:1;display:flex;min-height:0}
+#wrap{flex:1;position:relative;min-width:0}
+canvas#cv{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+#side{width:310px;border-left:1px solid #2a2d31;display:flex;flex-direction:column;min-height:0}
+#crops{flex:1;overflow-y:auto;padding:6px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+.crop{border:2px solid;border-radius:3px;cursor:pointer;background:#000;display:flex;flex-direction:column;align-items:center}
+.crop.maybe{border-style:dashed;opacity:.75}
+.crop.sel{outline:3px solid #fff}
+.crop span{font-size:11px;padding:1px 4px;align-self:stretch;color:#000}
+#signs{border-bottom:1px solid #2a2d31;padding:6px;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;max-height:42vh;overflow-y:auto}
+.sg{background:#25282d;border:2px solid transparent;border-radius:4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;padding:2px;font-size:10px;line-height:1.1;text-align:center;color:#ccc}
+.sg img{width:34px;height:34px;object-fit:contain}
+.sg .t{width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;background:#444;border-radius:3px;font-size:11px}
+.sg.on{border-color:#ffc400;background:#3a3420}
+.sg.dis{opacity:.35}
+#signhdr{padding:4px 8px;font-size:12px;color:#aaa}
+#helpbox{border-top:1px solid #2a2d31;font-size:12px;color:#aaa;flex:none}
+#helpbox summary{padding:4px 8px;cursor:pointer;color:#ccc;user-select:none}
+#help{padding:0 8px 8px;max-height:30vh;overflow-y:auto}
+#help b{color:#eee}
+kbd{background:#2b2f34;border:1px solid #444;border-radius:3px;padding:0 4px;font:11px monospace;color:#eee}
+#classes{display:flex;gap:4px}
+.cls{padding:2px 7px;border-radius:3px;color:#000;cursor:pointer;font-weight:600;opacity:.55}
+.cls.on{opacity:1;outline:2px solid #fff}
+#status{min-width:90px;text-align:center;padding:2px 8px;border-radius:3px;font-weight:600}
+#toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#000c;padding:6px 12px;border-radius:4px;display:none}
+</style></head>
+<body>
+<header>
+  <select id="seq"></select>
+  <button id="prev" title="previous frame (←)">◀</button>
+  <span id="pos">–</span>
+  <button id="next" title="accept + next (Enter)">accept ▶</button>
+  <button id="nextun" title="next unreviewed (N)">next unreviewed</button>
+  <span id="status">–</span>
+  <span id="flag" style="padding:2px 8px;border-radius:3px;font-weight:700">–</span>
+  <button id="nextflag" title="next flagged frame not yet reviewed (G)">next flagged</button>
+  <div id="classes"></div>
+  <div id="prog" title="click to jump"><div id="progbar"></div></div>
+  <span id="count">–</span>
+</header>
+<div id="main">
+  <div id="wrap"><canvas id="cv"></canvas><div id="toast"></div></div>
+  <div id="side">
+    <div id="signhdr">Sign type of the selected sign box (click):</div>
+    <div id="signs"></div>
+    <div id="crops"></div>
+    <details id="helpbox"><summary>Help &amp; keys</summary><div id="help">
+      <b>Check the frame:</b> every sign / light / car / person / cyclist / cone needs a box; every box must be right.<br>
+      <kbd>Enter</kbd>/<kbd>Space</kbd> accept frame + next &nbsp; <kbd>←</kbd><kbd>→</kbd> prev/next (→ also accepts) &nbsp; <kbd>N</kbd> next unreviewed &nbsp; <kbd>G</kbd> next flagged<br>
+      <b>Claude pre-decided every box.</b> Green badge = Enter is enough. Magenta badge = some boxes were unsure (greyed, magenta outline): fix those.<br>
+      <b>Boxes:</b> click = select, drag = move, corner = resize, drag on empty = new box<br>
+      <kbd>1</kbd> sign <kbd>2</kbd> light <kbd>3</kbd> car <kbd>4</kbd> person <kbd>5</kbd> cyclist <kbd>6</kbd> ignore (unclear / back / too small → greyed out) <kbd>7</kbd> cone<br>
+      <b>Sign type:</b> select a sign box, click its type above (red "?" = no type yet), <kbd>R</kbd> = same type as last time. A new frame opens with its first sign selected (untyped first); <kbd>1</kbd>–<kbd>7</kbd> only change it after you click it<br>
+      <kbd>X</kbd>/<kbd>Del</kbd> delete &nbsp; <kbd>Tab</kbd> next box &nbsp; <kbd>Y</kbd> accept dashed box &nbsp; <kbd>Shift+Y</kbd> accept all dashed<br>
+      <kbd>C</kbd> copy boxes of previous frame &nbsp; <kbd>Z</kbd> undo &nbsp; <kbd>H</kbd> hide boxes &nbsp; <kbd>M</kbd> hide dashed &nbsp; <kbd>F</kbd> reset zoom<br>
+      Wheel = zoom, right-drag = pan. <b>Dashed</b> = unsure suggestion, dropped on accept unless you press <kbd>Y</kbd>.
+    </div></details>
+  </div>
+</div>
+<script>
+const CLS=["traffic_sign","traffic_light","car","person","cyclist","ignore","cone"];
+const SHORT={traffic_sign:"sign",traffic_light:"light",car:"car",person:"person",cyclist:"cyclist",ignore:"ignore",cone:"cone"};
+const COL={traffic_sign:"#ffc400",traffic_light:"#ff4d4d",car:"#3da5ff",person:"#4cff7a",cyclist:"#ff5cf0",ignore:"#9a9a9a",cone:"#ff8c1a"};
+const cv=document.getElementById("cv"),ctx=cv.getContext("2d"),wrap=document.getElementById("wrap");
+let S={seqs:[],seq:null,stamps:[],reviewed:new Set(),idx:0,W:1280,H:800,boxes:[],orig:"",sel:-1,undo:[],
+       img:null,scale:1,ox:0,oy:0,zoom:1,cx:0,cy:0,defCls:0,hide:false,hideMaybe:false,isRev:false,cache:new Map(),signs:[],warned:false};
+const $=id=>document.getElementById(id);
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",1200)}
+async function J(u,body){const r=await fetch(u,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});return r.json()}
+
+// ---------- classes bar
+CLS.forEach((c,i)=>{const d=document.createElement("span");d.className="cls";d.textContent=(i+1)+" "+SHORT[c];d.style.background=COL[c];d.onclick=()=>setCls(i);$("classes").appendChild(d)});
+function paintCls(){[...$("classes").children].forEach((d,i)=>d.classList.toggle("on",i===S.defCls))}
+
+// ---------- loading
+async function init(){
+  await loadSigns();S.seqs=await J("/api/seqs");
+  $("seq").innerHTML=S.seqs.map(s=>`<option value="${s.seq}">${optText(s)}</option>`).join("");
+  S.skey=S.seqs[0].mode==="claude"?"seqc":"seq";if(S.seqs[0].mode==="claude")document.title="Check Claude's labels";
+  const last=localStorage.getItem(S.skey);$("seq").value=S.seqs.some(s=>s.seq===last)?last:S.seqs[0].seq;
+  await openSeq($("seq").value);
+}
+async function openSeq(seq){
+  S.seq=seq;localStorage.setItem(S.skey,seq);
+  const d=await J("/api/seq?seq="+seq);S.stamps=d.stamps;S.W=d.size[0];S.H=d.size[1];S.reviewed=new Set(d.reviewed);S.cache.clear();
+  S.ikey=(d.mode==="claude"?"idxc_":"idx_")+seq;
+  const li=+localStorage.getItem(S.ikey);let i=S.stamps.findIndex(s=>!S.reviewed.has(s));
+  if(!isNaN(li)&&localStorage.getItem(S.ikey)!==null)i=Math.min(li,S.stamps.length-1);
+  await go(i<0?0:i);
+}
+function loadImg(i){
+  if(i<0||i>=S.stamps.length)return null;const st=S.stamps[i];
+  if(!S.cache.has(st)){const im=new Image();im.src=`/img?seq=${S.seq}&stamp=${st}`;S.cache.set(st,im);if(S.cache.size>40)S.cache.delete(S.cache.keys().next().value)}
+  return S.cache.get(st);
+}
+async function go(i){
+  i=Math.max(0,Math.min(S.stamps.length-1,i));S.idx=i;localStorage.setItem(S.ikey,i);
+  const st=S.stamps[i];const d=await J(`/api/frame?seq=${S.seq}&stamp=${st}`);
+  if(st!==S.stamps[S.idx])return;
+  S.isRev=!!d.review;
+  S.boxes=(d.review?d.review.boxes.map(b=>({...b,maybe:false})):d.proposals.map(b=>({...b}))).map(b=>({...b,box:b.box.slice()}));
+  S.orig=sig();S.sel=firstSign();S.autoSel=S.sel>=0;S.undo=[];S.warned=false;
+  S.img=loadImg(i);for(let k=1;k<=4;k++)loadImg(i+k);loadImg(i-1);
+  if(S.img.complete)draw();else S.img.onload=()=>{if(S.img===loadImg(S.idx))draw()};
+  ui();
+}
+// first sign box of the frame (one without a type first); selected automatically when a frame opens
+function firstSign(){const ok=b=>b.cls==="traffic_sign"&&!(b.maybe&&S.hideMaybe);let i=S.boxes.findIndex(b=>ok(b)&&!b.sign);if(i<0)i=S.boxes.findIndex(ok);return i}
+function sig(){return JSON.stringify(S.boxes.filter(b=>!b.maybe).map(b=>[b.cls,b.sign||"",b.box.map(v=>Math.round(v))]))}
+function ui(){
+  const st=S.stamps[S.idx];
+  $("pos").textContent=`${S.idx+1} / ${S.stamps.length}`;
+  const s=$("status");
+  if(S.isRev){s.textContent="reviewed";s.style.background="#3fa36b";s.style.color="#000"}else{s.textContent="to check";s.style.background="#c48a1d";s.style.color="#000"}
+  const n=S.reviewed.size;$("progbar").style.width=(100*n/S.stamps.length)+"%";
+  const tot=S.seqs.reduce((a,x)=>a+(x.seq===S.seq?n:x.reviewed),0),all=S.seqs.reduce((a,x)=>a+x.n,0);
+  $("count").textContent=(S.skey==="seqc"?"Claude's frames · ":"")+`${S.seq}: ${n}/${S.stamps.length} · all: ${tot}/${all}`;
+  const o=[...$("seq").options].find(o=>o.value===S.seq);const sq=S.seqs.find(x=>x.seq===S.seq);sq.reviewed=n;
+  o.textContent=optText(sq);
+  const fl=S.boxes.filter(b=>b.flag).length,f=$("flag");
+  if(!sq.ready){f.textContent="not pre-decided yet";f.style.background="#555";f.style.color="#fff"}
+  else if(fl){f.textContent=`⚑ FLAGGED: ${fl} unsure box${fl>1?"es":""} (magenta), look closely`;f.style.background="#e040fb";f.style.color="#000"}
+  else{f.textContent="pre-checked: Enter is enough";f.style.background="#3fa36b";f.style.color="#000"}
+  paintCls();crops();
+}
+
+// ---------- save / navigate
+async function accept(){
+  const keep=S.boxes.filter(b=>!b.maybe).map(b=>{const o={cls:b.cls,box:b.box.map(v=>+v.toFixed(1))};if(b.obj)o.obj=b.obj;if(b.cls==="traffic_sign"&&b.sign)o.sign=b.sign;return o});
+  const status=sig()===S.orig&&!S.boxes.some(b=>b.maybe)?"ok":"edited";
+  const st=S.stamps[S.idx];
+  await J("/api/save",{seq:S.seq,stamp:st,boxes:keep,status});S.reviewed.add(st);
+}
+async function acceptNext(){
+  const un=S.boxes.filter(b=>!b.maybe&&b.cls==="traffic_sign"&&!b.sign).length;
+  if(un&&!S.warned){S.warned=true;toast(un+" sign box(es) without type: pick one, or press Enter again to save anyway");
+    S.sel=S.boxes.findIndex(b=>!b.maybe&&b.cls==="traffic_sign"&&!b.sign);S.autoSel=false;draw();crops();paintSigns();return}
+  await accept();if(S.idx<S.stamps.length-1)go(S.idx+1);else{ui();toast("last frame of "+S.seq+" — saved")}}
+function optText(s){return `${s.seq}${s.test?" (test)":""} ${s.ready?"✓ ready, "+s.flagged+" flagged":"(pending)"} — ${s.reviewed}/${s.n}`}
+function nextFlag(){const sq=S.seqs.find(x=>x.seq===S.seq),fs=new Set(sq.flagged_stamps||[]);
+  for(let k=1;k<=S.stamps.length;k++){const j=(S.idx+k)%S.stamps.length,st=S.stamps[j];if(fs.has(st)&&!S.reviewed.has(st))return go(j)}toast("no unreviewed flagged frames in "+S.seq)}
+function nextUnrev(){for(let k=1;k<=S.stamps.length;k++){const j=(S.idx+k)%S.stamps.length;if(!S.reviewed.has(S.stamps[j]))return go(j)}toast("all frames of "+S.seq+" reviewed")}
+
+// ---------- geometry / drawing
+function fit(){
+  const r=wrap.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;
+  S.base=Math.min(r.width/S.W,r.height/S.H);
+}
+function T(){ // image->css px
+  const r=wrap.getBoundingClientRect(),s=S.base*S.zoom;
+  const ox=r.width/2-S.cx*s,oy=r.height/2-S.cy*s;return{s,ox,oy};
+}
+function toImg(e){const r=cv.getBoundingClientRect(),t=T();return[(e.clientX-r.left-t.ox)/t.s,(e.clientY-r.top-t.oy)/t.s]}
+function resetView(){S.zoom=1;S.cx=S.W/2;S.cy=S.H/2;draw()}
+function draw(){
+  fit();const dpr=devicePixelRatio||1,t=T();
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle="#16181b";ctx.fillRect(0,0,cv.width,cv.height);
+  if(S.img&&S.img.complete){ctx.imageSmoothingEnabled=S.zoom<2;ctx.drawImage(S.img,t.ox,t.oy,S.W*t.s,S.H*t.s)}
+  if(S.hide)return;
+  S.boxes.forEach((b,i)=>{
+    if(b.maybe&&S.hideMaybe)return;
+    const[x0,y0,x1,y1]=b.box,X=t.ox+x0*t.s,Y=t.oy+y0*t.s,w=(x1-x0)*t.s,h=(y1-y0)*t.s,c=COL[b.cls]||"#fff";
+    ctx.save();
+    if(b.cls==="ignore"){ctx.fillStyle="rgba(150,150,150,.45)";ctx.fillRect(X,Y,w,h)}
+    ctx.strokeStyle=b.flag?"#e040fb":c;ctx.lineWidth=b.flag?3:(i===S.sel?3:2);ctx.setLineDash(b.maybe?[5,4]:[]);ctx.strokeRect(X,Y,w,h);
+    if(i===S.sel){ctx.setLineDash([]);ctx.fillStyle="#fff";for(const[hx,hy]of[[X,Y],[X+w,Y],[X,Y+h],[X+w,Y+h]])ctx.fillRect(hx-4,hy-4,8,8)}
+    const lab=(b.flag?"UNSURE ":"")+SHORT[b.cls]+(b.cls==="traffic_sign"?" "+(b.sign||"?"):"")+(b.obj?" #"+b.obj:"")+(b.maybe?" ?":"")+(b.srcs?" ·"+b.srcs.filter((v,k,a)=>a.indexOf(v)===k).map(s=>s[0]).join(""):"");
+    ctx.font="12px system-ui";const tw=ctx.measureText(lab).width;
+    ctx.setLineDash([]);ctx.fillStyle=(b.cls==="traffic_sign"&&!b.sign&&!b.maybe)?"#ff3b3b":c;ctx.globalAlpha=b.maybe?.6:.9;ctx.fillRect(X,Y-15,tw+6,15);ctx.globalAlpha=1;
+    ctx.fillStyle="#000";ctx.fillText(lab,X+3,Y-3);ctx.restore();
+  });
+}
+function crops(){
+  paintSigns();const el=$("crops");el.innerHTML="";if(!S.img)return;
+  const mk=()=>{el.innerHTML="";S.boxes.forEach((b,i)=>{
+    if(b.maybe&&S.hideMaybe)return;
+    const[x0,y0,x1,y1]=b.box,w=Math.max(2,x1-x0),h=Math.max(2,y1-y0),pw=Math.max(6,w*.3),ph=Math.max(6,h*.3);
+    const sx=Math.max(0,x0-pw),sy=Math.max(0,y0-ph),sw=Math.min(S.W-sx,w+2*pw),sh=Math.min(S.H-sy,h+2*ph);
+    let H=90,W=sw/sh*H;if(W>140){W=140;H=sh/sw*W}
+    const d=document.createElement("div");d.className="crop"+(b.maybe?" maybe":"")+(i===S.sel?" sel":"");d.style.borderColor=COL[b.cls];
+    const c=document.createElement("canvas");c.width=W*2;c.height=H*2;c.style.width=W+"px";c.style.height=H+"px";
+    const g=c.getContext("2d");g.imageSmoothingEnabled=true;g.drawImage(S.img,sx,sy,sw,sh,0,0,c.width,c.height);
+    g.strokeStyle=COL[b.cls];g.lineWidth=2;const k=c.width/sw;g.strokeRect((x0-sx)*k,(y0-sy)*k,w*k,h*k);
+    const s=document.createElement("span");s.style.background=COL[b.cls];s.textContent=SHORT[b.cls]+(b.cls==="traffic_sign"?" "+(b.sign||"?"):"")+(b.obj?" #"+b.obj:"")+(b.maybe?" ?":"")+(b.score!=null&&b.score<1?" "+b.score.toFixed(2):"");
+    d.append(c,s);d.onclick=()=>{S.sel=i;S.autoSel=false;draw();crops()};el.appendChild(d)})};
+  if(S.img.complete)mk();else S.img.addEventListener("load",mk,{once:true});
+}
+
+// ---------- sign-type palette
+async function loadSigns(){
+  S.signs=await J("/api/signs");const el=$("signs");el.innerHTML="";
+  S.signs.forEach(g=>{const d=document.createElement("div");d.className="sg";d.title=g.code+" — "+g.meaning;d.dataset.code=g.code;
+    d.innerHTML=(g.img?`<img src="/signimg/${g.img}">`:`<div class="t">${g.code==="other"?"?":g.code}</div>`)+`<span>${g.code}</span>`;
+    d.onclick=()=>setSign(g.code);el.appendChild(d)});
+}
+function paintSigns(){
+  const b=S.sel>=0?S.boxes[S.sel]:null,isSign=b&&b.cls==="traffic_sign";
+  [...$("signs").children].forEach(d=>{d.classList.toggle("on",!!(isSign&&b.sign===d.dataset.code));d.classList.toggle("dis",!isSign)});
+  $("signhdr").textContent=isSign?`Sign type of the selected box: ${b.sign?b.sign+" — "+(S.signs.find(g=>g.code===b.sign)||{}).meaning:"none yet, click one"}`:"Sign type: select a sign box first";
+}
+function setSign(code){
+  if(S.sel<0)return toast("select a sign box first");const b=S.boxes[S.sel];push();
+  b.cls="traffic_sign";b.sign=code;b.maybe=false;S.warned=false;S.lastSign=code;draw();crops();
+}
+
+// ---------- editing
+function push(){S.undo.push(JSON.stringify(S.boxes));if(S.undo.length>100)S.undo.shift()}
+function setCls(i){S.defCls=i;if(S.sel>=0&&!S.autoSel){push();S.boxes[S.sel].cls=CLS[i];S.boxes[S.sel].maybe=false;S.boxes[S.sel].srcs=(S.boxes[S.sel].srcs||[]).concat("edit")}paintCls();draw();crops()}
+function del(){if(S.sel<0)return;push();S.boxes.splice(S.sel,1);S.sel=Math.min(S.sel,S.boxes.length-1);draw();crops()}
+function hit(p){
+  let best=-1,ba=1e18;
+  S.boxes.forEach((b,i)=>{if(b.maybe&&S.hideMaybe)return;const[x0,y0,x1,y1]=b.box,m=4/T().s;
+    if(p[0]>=x0-m&&p[0]<=x1+m&&p[1]>=y0-m&&p[1]<=y1+m){const a=(x1-x0)*(y1-y0);if(a<ba){ba=a;best=i}}});
+  return best;
+}
+function handle(p){
+  if(S.sel<0)return -1;const b=S.boxes[S.sel].box,m=8/T().s;const cs=[[b[0],b[1]],[b[2],b[1]],[b[0],b[3]],[b[2],b[3]]];
+  return cs.findIndex(([x,y])=>Math.abs(p[0]-x)<m&&Math.abs(p[1]-y)<m);
+}
+let drag=null;
+cv.addEventListener("contextmenu",e=>e.preventDefault());
+cv.addEventListener("mousedown",e=>{
+  const p=toImg(e);
+  if(e.button===2||e.button===1){drag={mode:"pan",sx:e.clientX,sy:e.clientY,cx:S.cx,cy:S.cy};return}
+  const h=handle(p);
+  if(h>=0){push();drag={mode:"resize",h};return}
+  const i=hit(p);
+  if(i>=0){S.sel=i;S.autoSel=false;push();drag={mode:"move",p0:p,b0:S.boxes[i].box.slice(),moved:false};draw();crops();return}
+  S.sel=-1;S.autoSel=false;drag={mode:"draw",p0:p};draw();crops();
+});
+window.addEventListener("mousemove",e=>{
+  if(!drag)return;const p=toImg(e);
+  if(drag.mode==="pan"){const s=T().s;S.cx=drag.cx-(e.clientX-drag.sx)/s;S.cy=drag.cy-(e.clientY-drag.sy)/s;draw();return}
+  if(drag.mode==="resize"){const b=S.boxes[S.sel].box;
+    if(drag.h===0||drag.h===2)b[0]=p[0];else b[2]=p[0];if(drag.h<2)b[1]=p[1];else b[3]=p[1];draw();return}
+  if(drag.mode==="move"){const dx=p[0]-drag.p0[0],dy=p[1]-drag.p0[1];if(Math.abs(dx)+Math.abs(dy)>.5)drag.moved=true;
+    const b=S.boxes[S.sel].box;b[0]=drag.b0[0]+dx;b[2]=drag.b0[2]+dx;b[1]=drag.b0[1]+dy;b[3]=drag.b0[3]+dy;draw();return}
+  if(drag.mode==="draw"){drag.p1=p;draw();const t=T();ctx.save();ctx.strokeStyle=COL[CLS[S.defCls]];ctx.lineWidth=2;
+    ctx.strokeRect(t.ox+drag.p0[0]*t.s,t.oy+drag.p0[1]*t.s,(p[0]-drag.p0[0])*t.s,(p[1]-drag.p0[1])*t.s);ctx.restore()}
+});
+window.addEventListener("mouseup",()=>{
+  if(!drag)return;const d=drag;drag=null;
+  if(d.mode==="draw"&&d.p1){const b=[Math.min(d.p0[0],d.p1[0]),Math.min(d.p0[1],d.p1[1]),Math.max(d.p0[0],d.p1[0]),Math.max(d.p0[1],d.p1[1])];
+    if(b[2]-b[0]>=3&&b[3]-b[1]>=3){push();S.boxes.push({cls:CLS[S.defCls],box:b,maybe:false,srcs:["manual"]});S.sel=S.boxes.length-1}}
+  if(d.mode==="move"&&!d.moved)S.undo.pop();
+  if(d.mode==="resize"||d.mode==="move"){const b=S.boxes[S.sel];if(b){const x=b.box;b.box=[Math.min(x[0],x[2]),Math.min(x[1],x[3]),Math.max(x[0],x[2]),Math.max(x[1],x[3])];if(d.moved!==false){b.maybe=false}}}
+  draw();crops();
+});
+cv.addEventListener("dblclick",e=>{const i=hit(toImg(e));if(i>=0&&S.boxes[i].maybe){push();S.boxes[i].maybe=false;draw();crops()}});
+cv.addEventListener("wheel",e=>{e.preventDefault();const p=toImg(e),f=Math.exp(-e.deltaY*.0015);
+  const z=Math.max(1,Math.min(12,S.zoom*f));if(z===S.zoom)return;
+  const r=cv.getBoundingClientRect(),s=S.base*z;S.zoom=z;
+  S.cx=p[0]-(e.clientX-r.left-r.width/2)/s;S.cy=p[1]-(e.clientY-r.top-r.height/2)/s;if(z===1){S.cx=S.W/2;S.cy=S.H/2}draw()},{passive:false});
+window.addEventListener("resize",draw);
+
+// ---------- keys
+window.addEventListener("keydown",e=>{
+  if(e.target.tagName==="SELECT"||e.target.tagName==="INPUT")return;
+  const k=e.key;
+  if(k==="Enter"||k===" "||k==="ArrowRight"){e.preventDefault();acceptNext();return}
+  if(k==="ArrowLeft"){e.preventDefault();go(S.idx-1);return}
+  if(k>="1"&&k<="7"){setCls(+k-1);return}
+  if(k==="i"||k==="I"){setCls(5);return}
+  if(k==="x"||k==="X"||k==="Delete"||k==="Backspace"){e.preventDefault();del();return}
+  if(k==="Tab"){e.preventDefault();const vis=S.boxes.map((b,i)=>i).filter(i=>!(S.boxes[i].maybe&&S.hideMaybe));if(!vis.length)return;
+    const j=vis.indexOf(S.sel);S.autoSel=false;S.sel=vis[(j+(e.shiftKey?vis.length-1:1))%vis.length];
+    const b=S.boxes[S.sel].box;if(S.zoom>1){S.cx=(b[0]+b[2])/2;S.cy=(b[1]+b[3])/2}draw();crops();return}
+  if(k==="y"){if(S.sel>=0&&S.boxes[S.sel].maybe){push();S.boxes[S.sel].maybe=false;draw();crops()}return}
+  if(k==="Y"){push();S.boxes.forEach(b=>b.maybe=false);draw();crops();return}
+  if(k==="n"||k==="N"){nextUnrev();return}
+  if(k==="z"||k==="Z"||(k==="z"&&(e.metaKey||e.ctrlKey))){const u=S.undo.pop();if(u){S.boxes=JSON.parse(u);S.sel=-1;draw();crops()}return}
+  if(k==="h"||k==="H"){S.hide=!S.hide;draw();return}
+  if(k==="m"||k==="M"){S.hideMaybe=!S.hideMaybe;toast(S.hideMaybe?"dashed hidden":"dashed shown");draw();crops();return}
+  if(k==="f"||k==="F"){resetView();return}
+  if(k==="Escape"){S.sel=-1;draw();crops();return}
+  if(k==="c"||k==="C"){copyPrev();return}
+  if(k==="r"||k==="R"){if(S.lastSign)setSign(S.lastSign);return}
+  if(k==="g"||k==="G"){nextFlag();return}
+});
+async function copyPrev(){
+  if(S.idx===0)return;const d=await J(`/api/frame?seq=${S.seq}&stamp=${S.stamps[S.idx-1]}`);
+  if(!d.review){toast("previous frame not reviewed");return}
+  push();S.boxes=d.review.boxes.map(b=>({...b,box:b.box.slice(),maybe:false,srcs:["copy"]}));S.sel=-1;draw();crops();toast("copied "+S.boxes.length+" boxes")
+}
+
+// ---------- header controls
+$("seq").onchange=e=>openSeq(e.target.value);
+$("prev").onclick=()=>go(S.idx-1);$("next").onclick=acceptNext;$("nextun").onclick=nextUnrev;$("nextflag").onclick=nextFlag;
+$("prog").onclick=e=>{const r=e.currentTarget.getBoundingClientRect();go(Math.floor((e.clientX-r.left)/r.width*S.stamps.length))};
+try{$("helpbox").open=localStorage.getItem("helpOpen")==="1"}catch(e){}
+$("helpbox").addEventListener("toggle",()=>{try{localStorage.setItem("helpOpen",$("helpbox").open?"1":"0")}catch(e){}});
+S.cx=640;S.cy=400;
+init().then(()=>{S.cx=S.W/2;S.cy=S.H/2;draw()});
+setInterval(async()=>{const L=await J("/api/seqs");L.forEach(x=>{const o=[...$("seq").options].find(o=>o.value===x.seq);const old=S.seqs.find(y=>y.seq===x.seq);
+  if(old){const wasReady=old.ready;Object.assign(old,{ready:x.ready,flagged:x.flagged,flagged_stamps:x.flagged_stamps});if(x.seq===S.seq&&!wasReady&&x.ready){toast(x.seq+" is now pre-decided, reloading frame");go(S.idx)}}
+  if(o&&old)o.textContent=optText(old)})},60000);
+</script>
+</body></html>

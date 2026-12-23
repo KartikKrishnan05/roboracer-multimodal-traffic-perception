@@ -10,6 +10,25 @@ Code for Kartik Krishnan's bachelor thesis (TUM AVS). Experiment guide: `docs/ex
 - **Code repo:** `roboracer-multimodal-traffic-perception` (GitHub `origin`). Sync to the Thor with `git pull` there before building.
 - FPS measured on the Thor is not FPS on the car's Orin Nano; measure deployment speed on the car.
 
+## Detector evaluation on the Thor (own YOLO v2 + raw-detection cache)
+
+Train YOLO26s on `labels_v2_reviewed` and run every detector once over drive1, cartrip2 (test) and cartrip4 (val) at a low score threshold, for the modular evaluation (thesis DECISIONS.md 2026-12-23). Slurm + Docker as above.
+
+```bash
+# Mac: copy data + weights (~4.1 GB; asks for the Thor password once). Weak connection: push-train (dataset + yolo26s.pt only)
+bash scripts/thor_sync.sh push
+# Thor:
+cd ~/kartik/roboracer-multimodal-traffic-perception && git pull
+./scripts/thor.sh check          # data, weights, image (Ultralytics >= 8.4, else ./scripts/build.sh), disk
+./scripts/thor.sh smoke          # optional ~15 min test job: 1 short epoch + 20 frames per detector, prints s/frame
+./scripts/thor.sh start          # training job, then the cache job (queued behind it)
+./scripts/thor.sh status         # queue, progress, s/frame per detector, test mAP when done
+./scripts/thor.sh log train      # follow a log (train|cache|smoke);  ./scripts/thor.sh stop  cancels own jobs
+# Mac: results back to ~/thesis-local/thor/eval
+bash scripts/thor_sync.sh pull
+```
+Restarting after a stop or crash is safe: training resumes from `last.pt`, and the cache skips finished detector/sequence pairs. Output on the Thor: `~/kartik/results/eval/{train,cache,logs}`.
+
 ## City map, 2D sim, 3D splat (Mac)
 
 All commands in order: `COMMANDS.md`.

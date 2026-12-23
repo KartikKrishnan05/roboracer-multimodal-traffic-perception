@@ -20,7 +20,7 @@ ENV PIP_CONSTRAINT=/etc/pip-constraints.txt
 # Python packages for the experiments (depth models, YOLO, evaluation)
 RUN pip install \
         opencv-python-headless \
-        ultralytics \
+        'ultralytics>=8.4' \
         tqdm matplotlib pandas scipy \
         huggingface_hub \
         transformers \
