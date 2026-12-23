@@ -52,10 +52,18 @@ class Camera:
     def ray(self, u, v, img_wh=None):
         """Pixel (distorted) -> unit viewing ray in the camera frame."""
         K = self.K if img_wh is None else self.scaled(*img_wh)
-        p = cv2.undistortPoints(np.array([[[u, v]]], np.float64), K, self.D,
-                                criteria=(cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 40, 1e-6))[0, 0]
+        p = undistort(np.array([[[u, v]]], np.float64), K, self.D)[0, 0]
         r = np.array([p[0], p[1], 1.0])
         return r / np.linalg.norm(r)
+
+
+def undistort(pts, K, D):
+    """cv2.undistortPoints with 40 iterations. OpenCV 4.x (Thor image, 4.11) has no criteria keyword there and
+    needs undistortPointsIter; OpenCV 5 (Mac) takes the keyword. Same result (checked on both, 2026-12-23)."""
+    crit = (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 40, 1e-6)
+    if hasattr(cv2, "undistortPointsIter"):
+        return cv2.undistortPointsIter(pts, K, D, None, None, crit)
+    return cv2.undistortPoints(pts, K, D, criteria=crit)
 
 
 def tf(T, P):
