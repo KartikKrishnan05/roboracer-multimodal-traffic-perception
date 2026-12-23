@@ -18,7 +18,9 @@ H = os.path.expanduser("~/thesis-local")
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=H + "/datasets/labels_v2_reviewed/data.yaml")
-    ap.add_argument("--model", default=H + "/weights/yolo26s.pt")
+    ap.add_argument("--model", default=H + "/weights/yolo26s.pt",
+                    help="start weights (.pt), or a model config (.yaml, e.g. yolo26s-p2.yaml) that gets --pretrained loaded")
+    ap.add_argument("--pretrained", default=None, help="weights loaded into a .yaml model (matching layers only)")
     ap.add_argument("--project", default=H + "/train")
     ap.add_argument("--name", default="yolo26s_v2_reviewed")
     ap.add_argument("--epochs", type=int, default=25)
@@ -57,7 +59,10 @@ def main():
                       fliplr=0.0, plots=True, fraction=a.fraction)
             kw.update(extra)
             print("train settings:", json.dumps({k: v for k, v in kw.items() if k not in ("project",)}), flush=True)
-            YOLO(a.model).train(**kw)
+            model = YOLO(a.model)
+            if a.model.endswith(".yaml") and a.pretrained:
+                model = model.load(a.pretrained)
+            model.train(**kw)
         print("training took %.1f h" % ((time.time() - t0) / 3600), flush=True)
 
     best = os.path.join(run, "weights", "best.pt")

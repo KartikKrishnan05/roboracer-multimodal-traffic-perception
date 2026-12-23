@@ -9,22 +9,14 @@ cd "${SLURM_SUBMIT_DIR:-$HOME/kartik/roboracer-multimodal-traffic-perception}"
 B=${KARTIK_HOME:-$HOME/kartik}
 echo "job $SLURM_JOB_ID ($SLURM_JOB_NAME) on $(hostname), commit $(git rev-parse --short HEAD), $(date '+%F %T')"
 echo "script $SCRIPT, cpus $CPUS, mem ${MEM}g"
-# scancel only kills this script, not the container (it runs outside the job's cgroup): stop it on TERM/INT
-CNAME="$SLURM_JOB_NAME-$SLURM_JOB_ID"
-trap 'echo "job cancelled: stopping container $CNAME"; docker stop -t 30 "$CNAME" >/dev/null 2>&1' TERM INT
 docker run --rm --runtime nvidia --gpus all --cpus="$CPUS" --memory="${MEM}g" --ipc=host \
   --ulimit memlock=-1 --ulimit stack=67108864 \
-  --name "$CNAME" \
+  --name "$SLURM_JOB_NAME-$SLURM_JOB_ID" \
   -e PYTHONUNBUFFERED=1 -e YOLO_CONFIG_DIR=/root/.cache/ultralytics \
   -e NAME="${NAME:-}" -e EPOCHS="${EPOCHS:-}" -e PATIENCE="${PATIENCE:-}" -e BATCH="${BATCH:-}" -e WORKERS="$((CPUS > 2 ? CPUS - 2 : 1))" \
-  -e DATASET="${DATASET:-}" -e MODEL="${MODEL:-}" -e IMGSZ="${IMGSZ:-}" -e EVAL_SPLIT="${EVAL_SPLIT:-}" -e TRAIN_ARGS="${TRAIN_ARGS:-}" \
+  -e DATASET="${DATASET:-}" -e MODEL="${MODEL:-}" -e IMGSZ="${IMGSZ:-}" -e EVAL_SPLIT="${EVAL_SPLIT:-}" -e TRAIN_ARGS="${TRAIN_ARGS:-}" -e PRETRAINED="${PRETRAINED:-}" \
   -e ONLY="${ONLY:-}" -e SEQS="${SEQS:-}" \
   -v "$PWD":/workspace/code -v "$B/data":/data -v "$B/checkpoints":/checkpoints \
   -v "$B/results":/results -v "$B/.cache":/root/.cache \
-  "${IMAGE:-kartik/perception:latest}" bash "$SCRIPT" &
-DP=$!
-set +e
-wait $DP; rc=$?
-[ $rc -gt 128 ] && { wait $DP; rc=$?; }   # a trapped signal interrupts the first wait: wait until the container is gone
-echo "job end $(date '+%F %T'), exit $rc"
-exit $rc
+  "${IMAGE:-kartik/perception:latest}" bash "$SCRIPT"
+echo "job end $(date '+%F %T')"

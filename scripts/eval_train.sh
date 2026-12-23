@@ -25,12 +25,17 @@ $PY -c "import torch, ultralytics; print('torch', torch.__version__, 'cuda', tor
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv 2>/dev/null || true
 C=${CODE_DIR:-/workspace/code}/src/detection
 cd "$C"
-COMMON=(--data "$P/data_$NAME.yaml" --model "$W/${MODEL:-yolo26s.pt}" --project "$P" --name "$NAME" --device "${DEVICE:-0}"
+MODEL=${MODEL:-yolo26s.pt}
+case "$MODEL" in
+  *.yaml) MARGS=(--model "$MODEL" --pretrained "$W/${PRETRAINED:-yolo26s.pt}") ;;   # e.g. yolo26s-p2.yaml (Ultralytics config)
+  *)      MARGS=(--model "$W/$MODEL") ;;
+esac
+COMMON=(--data "$P/data_$NAME.yaml" "${MARGS[@]}" --project "$P" --name "$NAME" --device "${DEVICE:-0}"
         --batch "${BATCH:-16}" --workers "${WORKERS:-6}" --epochs "${EPOCHS:-25}" --fraction "${FRACTION:-1.0}"
         --imgsz "${IMGSZ:-1280}" --split "$SPLIT")
 [ -n "${PATIENCE:-}" ] && COMMON+=(--patience "$PATIENCE")
 [ -n "${TRAIN_ARGS:-}" ] && COMMON+=(--train_args "$TRAIN_ARGS")
-echo "settings: NAME=$NAME DATASET=${DATASET:-labels_v2_reviewed} MODEL=${MODEL:-yolo26s.pt} EPOCHS=${EPOCHS:-25} PATIENCE=${PATIENCE:-8} BATCH=${BATCH:-16} IMGSZ=${IMGSZ:-1280} SPLIT=$SPLIT TRAIN_ARGS='${TRAIN_ARGS:-}'"
+echo "settings: NAME=$NAME DATASET=${DATASET:-labels_v2_reviewed} MODEL=$MODEL EPOCHS=${EPOCHS:-25} PATIENCE=${PATIENCE:-8} BATCH=${BATCH:-16} IMGSZ=${IMGSZ:-1280} SPLIT=$SPLIT TRAIN_ARGS='${TRAIN_ARGS:-}'"
 LOG=$P/$NAME.log   # outside the run folder (Ultralytics makes NAME2 if the folder already exists)
 if [ -f "$RUN/$SPLIT/${SPLIT}_metrics.json" ]; then
   echo "already scored: $RUN/$SPLIT/${SPLIT}_metrics.json"
