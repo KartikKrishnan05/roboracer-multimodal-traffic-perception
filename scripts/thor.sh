@@ -76,7 +76,7 @@ case "${1:-}" in
       # --nice: the cache can wait if others need the Thor; afterany: runs after training so the GPU is not shared
       [ -n "${AFTER:-}" ] && [ ${#dep[@]} = 0 ] && dep=(--dependency=afterany:$AFTER)
       c=$(submit cache 6 40 16:00:00 scripts/eval_cache.sh --nice=100 ${dep[@]+"${dep[@]}"})
-      echo "submitted cache job $c (all detectors on drive1, cartrip2, cartrip4)${dep:+, starts after job $t}"
+      echo "submitted cache job $c (detectors ${ONLY:-all} on ${SEQS:-drive1 cartrip2 cartrip4})${dep:+, starts after ${dep[0]#--dependency=afterany:}}"
     fi
     echo "Progress: ./scripts/thor.sh status    Log: ./scripts/thor.sh log train|cache" ;;
   status)
@@ -99,6 +99,8 @@ case "${1:-}" in
     echo "$f"; exec tail -n 40 -f "$f" ;;
   stop)
     for n in kartik-smoke kartik-train kartik-cache; do scancel -u "$USER" -n "$n" || true; done
+    sleep 5   # containers run outside Slurm: make sure none is left
+    for c in $(docker ps --format "{{.Names}}" | grep -E "^kartik-(smoke|train|cache)-[0-9]+$" || true); do docker stop -t 30 "$c"; done
     echo "cancelled (own kartik-smoke/train/cache jobs only). Restart later with ./scripts/thor.sh start: training resumes." ;;
   *) sed -n 2,16p "$0"; exit 1 ;;
 esac
