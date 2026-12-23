@@ -5,6 +5,8 @@
 #   bash scripts/thor_sync.sh pull     Thor ~/kartik/results/eval -> ~/thesis-local/thor/eval
 #   DRY=1 bash scripts/thor_sync.sh push   only list what would be copied
 # Asks for the Thor password once (one shared ssh connection). Needs the TUM network / VPN like any Thor login.
+# Keep a connection open for hours (other tools can then reach the Thor without the password):
+#   ssh -o ControlMaster=yes -o ControlPath='~/.ssh/cm-%r@%h:%p' -o ControlPersist=8h -N -f avs_jetson@172.26.145.231
 # Thor layout (scripts/thor.sh, mounted into the container as /data, /checkpoints, /results, /root/.cache):
 #   ~/kartik/data/roboracer/{labels_v2_reviewed, frames/<seq>, maps/{merged,<seq>}, ego_mask.png}
 #   ~/kartik/checkpoints/yolo/*.pt (+ mobileclip2_b.ts for YOLOE prompts), ~/kartik/.cache/huggingface (Grounding DINO)
@@ -13,7 +15,8 @@ set -euo pipefail
 THOR=${THOR:-avs_jetson@172.26.145.231}
 L=${L:-$HOME/thesis-local}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-CM="$HOME/.ssh/cm-%C"   # short path: unix sockets are limited to ~104 characters
+# shared connection; the name has no local hostname (%C includes it, and it changes with the network)
+CM="$HOME/.ssh/cm-%r@%h:%p"
 SSH=(ssh -o ControlMaster=auto -o ControlPath="$CM" -o ControlPersist=15m)
 RS=(rsync -a --partial ${DRY:+-n -v} --exclude '*.part' --exclude '.DS_Store' --exclude '*.cache' -e "${SSH[*]}")
 K=kartik   # relative to the Thor home
