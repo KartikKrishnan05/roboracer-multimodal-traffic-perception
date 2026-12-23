@@ -18,6 +18,9 @@ Rules
   - per image and class, detections by falling score: matched to the unmatched GT box with the highest IoU >= --iou ->
     TP; else if >= 50 % of the box lies in ignore boxes, or it hits an already matched GT box of the same object with
     IoU >= --iou (duplicate) -> FP for duplicates, ignored for ignore regions; else FP. Own-car boxes (ego=1) are dropped.
+  - GT boxes with > 30 % of their area in the ego mask (same rule as detect_drive.py's ego flag) become ignore boxes:
+    the pipeline drops such detections, so these objects (e.g. a cone half hidden by the own car) can't be found
+    by any detector (found on val 2026-12-24: 6 cones missed by all 8 detectors).
   - AP: 101-point interpolated precision-recall (COCO style), at IoU 0.5 and averaged over 0.5:0.95.
   - operating point: the score threshold with the best F1 over all classes on this split, or --thr (take the val
     threshold when scoring test). Recall by distance, confusion, sign-type flips and the miss / FP lists use it.
@@ -73,7 +76,7 @@ def in_ignore(box, ign):
     return m.mean() >= 0.5
 
 
-def load_gt(data, split):
+def load_gt(data, split, ego=None):
     names = read_names(data)
     img0 = next(f for f in os.listdir(os.path.join(data, "images", split)) if f.endswith(".jpg"))
     H, W = cv2.imread(os.path.join(data, "images", split, img0)).shape[:2]
@@ -84,7 +87,7 @@ def load_gt(data, split):
             if r["split"] == split:
                 d = float(r["ground_dist_m"]); dist[(r["image"], int(r["idx"]))] = None if np.isnan(d) else d
     src = {r["image"]: r for r in csv.DictReader(open(os.path.join(data, "sources.csv")))}
-    gt = {}
+    gt, n_ego = {}, 0
     for fn in sorted(os.listdir(os.path.join(data, "labels", split))):
         name = fn[:-4]; boxes = []
         for i, l in enumerate(open(os.path.join(data, "labels", split, fn))):
@@ -99,8 +102,20 @@ def load_gt(data, split):
         ip = os.path.join(data, "ignore", split, fn)
         if os.path.exists(ip):
             ign = [list(map(float, l.split())) for l in open(ip) if l.strip()]
+        if ego is not None:  # same rule as the ego flag in detect_drive.py
+            keep = []
+            for b in boxes:
+                x0, y0, x1, y1 = b["box"]
+                sub = ego[int(max(0, y0)):int(min(H, y1)) + 1, int(max(0, x0)):int(min(W, x1)) + 1]
+                if sub.size > 0 and sub.mean() > 0.3:
+                    ign.append(b["box"]); n_ego += 1
+                else:
+                    keep.append(b)
+            boxes = keep
         r = src[name]
         gt[name] = dict(seq=r["seq"], stamp=int(r["stamp_ns"]), boxes=boxes, ignore=ign)
+    if ego is not None:
+        print("GT boxes in the ego region -> ignore:", n_ego)
     return gt, (W, H), dist != {}
 
 
@@ -327,9 +342,23 @@ def main():
     ap.add_argument("--det", action="append", required=True, help="name=cache dir (holds <seq>/detections.csv)")
     ap.add_argument("--iou", type=float, default=0.5)
     ap.add_argument("--thr", type=float, default=None, help="fixed operating threshold (default: best F1 on this split)")
+    ap.add_argument("--ego_mask", default="auto", help="PNG (white = own car); auto = <first det dir>/<seq>/ego_mask.png; "
+                    "none = GT boxes in the ego region stay")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    gt, wh, have_dist = load_gt(a.data, a.split)
+    ego = None
+    if a.ego_mask != "none":
+        p = a.ego_mask
+        if p == "auto":
+            root = os.path.expanduser(a.det[0].split("=", 1)[1])
+            p = next((os.path.join(root, s, "ego_mask.png") for s in sorted(os.listdir(root))
+                      if os.path.exists(os.path.join(root, s, "ego_mask.png"))), None)
+        if p:
+            ego = cv2.imread(os.path.expanduser(p), 0) > 127
+            print("ego mask", p, "%.1f %% of the image" % (100 * ego.mean()))
+        else:
+            print("WARNING: no ego mask found, GT boxes in the ego region stay")
+    gt, wh, have_dist = load_gt(a.data, a.split, ego)
     if not have_dist:
         print("WARNING: no gt_distance.csv -> recall by distance only as 'no distance'")
     rows = []
