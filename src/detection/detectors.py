@@ -124,7 +124,9 @@ class Owlv2:
         inp = self.proc(text=[self.prompts], images=img, return_tensors="pt").to(self.dev)
         out = self.model(**inp)
         S = max(H, W)  # OWLv2 pads to a square: boxes are relative to the padded image
-        r = self.proc.post_process_object_detection(out, threshold=self.box_thr, target_sizes=torch.tensor([[S, S]]))[0]
+        # transformers >= 5 renamed post_process_object_detection to post_process_grounded_object_detection
+        post = getattr(self.proc, "post_process_object_detection", None) or self.proc.post_process_grounded_object_detection
+        r = post(out, threshold=self.box_thr, target_sizes=torch.tensor([[S, S]]))[0]
         dets = []
         for b, s, l in zip(r["boxes"].cpu().numpy(), r["scores"].cpu().numpy(), r["labels"].cpu().numpy()):
             lab = self.raw[int(l)]
