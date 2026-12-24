@@ -163,6 +163,30 @@ If the process is gone, nothing is lost up to the last export: open the newest `
 
 ---
 
+## 5. Gazebo world (walk through + drive)
+
+Details and limits: `sim/gazebo/README.md`. Two worlds: the **modelled** one (clean shapes at the measured places,
+default) and the photo one (reconstruction). Gazebo cannot load the splat.
+
+```bash
+cd $CODE; E=/opt/homebrew/Caskroom/miniforge/base/envs/city3d/bin/python; D=$THESIS/data/city_map_2026-12-16/model_world
+# 1. photo world (~10 min; --every 4 for a quick preview); also gives the floor orthophoto
+$E sim/gazebo/make_city_world.py --map_dir $W/maps/merged --splat $W/splat_data_12 \
+   --outline $THESIS/data/city_map_2026-12-16/lidar_map/city_outline.yaml \
+   --calib $THESIS/data/calibration/car06_2026-12-11 --out $W/gazebo_photo
+# 2. layout data (walls, houses, floor classes) -> thesis repo
+$E sim/gazebo/extract_layout.py --map_dir $W/maps/merged --splat $W/splat_data_12 \
+   --outline $THESIS/data/city_map_2026-12-16/lidar_map/city_outline.yaml --photo_world $W/gazebo_photo --out $D
+# 3. modelled world from the layout + city_objects.yaml (~2 s; rerun after editing city_objects.yaml)
+$E sim/gazebo/make_model_world.py --data $D --outline $THESIS/data/city_map_2026-12-16/lidar_map/city_outline.yaml \
+   --calib $THESIS/data/calibration/car06_2026-12-11 --lidar_height 0.157 --out $W/gazebo_model
+# run: GUI + server; arrow keys drive (click into the 3D view first), right-click the car -> Follow
+sim/gazebo/run_city.sh                                   # modelled world
+sim/gazebo/run_city.sh $W/gazebo_photo/city.sdf          # photo world
+```
+
+---
+
 ## Mac checks
 
 ```bash
