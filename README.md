@@ -29,6 +29,10 @@ bash scripts/thor_sync.sh pull
 ```
 Restarting after a stop or crash is safe: training resumes from `last.pt`, and the cache skips finished detector/sequence pairs. Output on the Thor: `~/kartik/results/eval/{train,cache,logs}`.
 
+More training variants (one at a time, `AFTER=<jobid>` queues behind a job): `NAME=v3_x DATASET=<folder> TRAIN_ARGS="key=value" ./scripts/thor.sh train`.
+
+Scoring runs on the Mac with `src/detection/eval_boxes.py` (box AP, all detectors on the same labels). Checks outside the model city (real street photos, background swap), the final test script and the video writer are in `src/detection/eval_extra/`. Usage: `src/detection/README.md`; state and results: thesis repo `docs/detection-handover.md`.
+
 ## City map, 2D sim, 3D splat (Mac)
 
 All commands in order: `COMMANDS.md`.
