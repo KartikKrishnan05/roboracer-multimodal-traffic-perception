@@ -38,7 +38,7 @@ check() {   # check <dataset>
 }
 
 submit() {  # submit <key> <seed> <time> <after job or empty>
-  local n=kartik-fusion-$1; [ "$2" = 0 ] || n=$n-s$2; [ "${SMOKE:-}" = 1 ] && n=kartik-fusion-smoke-$1
+  local n=kartik-fusion-$1; [ "$2" = 0 ] || n=$n-s$2; [ -n "${SMOKE:-}" ] && n=kartik-fusion-$SMOKE-$1
   sbatch --parsable --job-name="$n" --comment="kartik: camera/LiDAR/depth comparison, model $1" --partition=main \
     --cpus-per-task=8 --mem=64G --time="$3" --output="$LOGS/%x-%j.log" ${4:+--dependency=afterany:$4} \
     --export=ALL,SCRIPT=scripts/fusion_train.sh,CPUS=8,MEM=64,IMAGE="$IMAGE",KEY="$1",SEED="$2",SMOKE="${SMOKE:-}" scripts/eval.sbatch
@@ -54,14 +54,15 @@ queue() {   # queue <seed> <time> <keys...>
 case "${1:-}" in
   check) check "${DATASET:-fusion_v1}" ;;
   smoke)
-    export SMOKE=1 DATASET=fusion_mini EPOCHS=2; check fusion_mini
-    rm -rf "$R/smoke"; mkdir -p "$R/smoke"; queue 0 00:30:00 ${KEYS:-A B C D E} ;;
-  learn) export SMOKE=1 DATASET=fusion_mini EPOCHS=${EPOCHS:-25}; check fusion_mini; queue 0 01:00:00 ${KEYS:-A B C D E} ;;   # resumes, too
+    export SMOKE=smoke DATASET=fusion_mini EPOCHS=2; check fusion_mini
+    docker run --rm -v "$R":/r "$IMAGE" rm -rf /r/smoke      # the files belong to root (written in the container)
+    queue 0 00:30:00 ${KEYS:-A B C D E} ;;
+  learn) export SMOKE=learn DATASET=fusion_mini EPOCHS=${EPOCHS:-25}; check fusion_mini; queue 0 01:00:00 ${KEYS:-A B C D E} ;;   # resumes, too
   start) check "${DATASET:-fusion_v1}"; queue 0 08:00:00 ${KEYS:-A B C D E} ;;
   seeds) check "${DATASET:-fusion_v1}"; queue "${SEED:-1}" 08:00:00 ${KEYS:-A B} ;;
   status)
     squeue -u "$USER" -o "%.8i %.24j %.9T %.10M %R" | grep -E "JOBID|kartik-" || true
-    for d in "$R" "$R/smoke"; do
+    for d in "$R" "$R/smoke" "$R/learn"; do
       for f in "$d"/train/fusion_*.log; do
         [ -e "$f" ] || continue
         n=$(basename "$f" .log); c=$d/train/$n/results.csv

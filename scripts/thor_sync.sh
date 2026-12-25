@@ -59,7 +59,7 @@ case "${1:-}" in
     echo "pull done: $L/thor/eval" ;;
   pull-fusion)   # sensor comparison A-E (scripts/fusion.sh), without the smoke tests
     mkdir -p "$L/thor"
-    "${RS[@]}" --exclude 'smoke/' --exclude 'last.pt' "$THOR:$K/results/fusion" "$L/thor/"
+    "${RS[@]}" --exclude 'smoke/' --exclude 'learn/' --exclude 'last.pt' "$THOR:$K/results/fusion" "$L/thor/"
     echo "pull done: $L/thor/fusion (table: eval/comparison.md)" ;;
   *) sed -n 2,7p "$0"; exit 1 ;;
 esac
