@@ -33,6 +33,8 @@ More training variants (one at a time, `AFTER=<jobid>` queues behind a job): `NA
 
 Scoring runs on the Mac with `src/detection/eval_boxes.py` (box AP, all detectors on the same labels). Checks outside the model city (real street photos, background swap), the final test script and the video writer are in `src/detection/eval_extra/`. Usage: `src/detection/README.md`; state and results: thesis repo `docs/detection-handover.md`.
 
+**Sensor comparison A–E** (does live LiDAR or the depth camera help the detector?): `src/fusion/` with its own README. Mac with the USB stick: `bash scripts/fusion_prepare.sh`, then on the Thor `./scripts/fusion.sh start | status | stop`.
+
 ## City map, 2D sim, 3D splat (Mac)
 
 All commands in order: `COMMANDS.md`.

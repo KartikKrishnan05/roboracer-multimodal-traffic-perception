@@ -90,7 +90,9 @@ class BagSource:
         return image_to_np(msg)
 
     def _lidar_at(self, t, scans):
-        """LiDAR points in the LiDAR frame at time t (LiDAR clock)."""
+        """LiDAR points in the LiDAR frame at time t (LiDAR clock).
+        NOT causal: the window is centred on t, so it also takes scans up to accum / 2 (or half a scan) AFTER the image.
+        Fine for offline evaluation of static scenes; for data a live car would have, use src/fusion/extract_raw.py."""
         if not scans:
             return None
         ts = [s[0] for s in scans]
