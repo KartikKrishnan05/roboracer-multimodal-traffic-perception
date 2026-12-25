@@ -18,7 +18,7 @@ docker run --rm --runtime nvidia --gpus all --cpus="$CPUS" --memory="${MEM}g" --
   -e PYTHONUNBUFFERED=1 -e YOLO_CONFIG_DIR=/root/.cache/ultralytics \
   -e NAME="${NAME:-}" -e EPOCHS="${EPOCHS:-}" -e PATIENCE="${PATIENCE:-}" -e BATCH="${BATCH:-}" -e WORKERS="$((CPUS > 2 ? CPUS - 2 : 1))" \
   -e DATASET="${DATASET:-}" -e MODEL="${MODEL:-}" -e IMGSZ="${IMGSZ:-}" -e EVAL_SPLIT="${EVAL_SPLIT:-}" -e TRAIN_ARGS="${TRAIN_ARGS:-}" -e PRETRAINED="${PRETRAINED:-}" \
-  -e ONLY="${ONLY:-}" -e SEQS="${SEQS:-}" \
+  -e ONLY="${ONLY:-}" -e SEQS="${SEQS:-}" -e KEY="${KEY:-}" -e SEED="${SEED:-}" -e SMOKE="${SMOKE:-}" \
   -v "$PWD":/workspace/code -v "$B/data":/data -v "$B/checkpoints":/checkpoints \
   -v "$B/results":/results -v "$B/.cache":/root/.cache \
   "${IMAGE:-kartik/perception:latest}" bash "$SCRIPT" &

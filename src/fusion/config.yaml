@@ -1,0 +1,11 @@
+# Settings of the camera / LiDAR / depth-camera comparison. No object sizes here or in the code.
+lidar_window_s: 0.3        # LiDAR points from the last 0.3 s BEFORE the image (never after it)
+lidar_height_m: 0.148      # LiDAR origin above the floor (car06 calibration, Kaidong Guo 2026-12-11)
+min_range_m: 0.2           # encoding limits of LiDAR range and depth (log scale); farther = far end of the scale
+max_range_m: 12.0
+height_m: [-0.1, 2.0]      # encoding limits of the height above the floor
+splat_px: 2                # a LiDAR point is drawn as a (2*splat+1) px square, nearest point wins
+depth_max_age_s: 0.5       # older depth images count as "no measurement"
+depth_inv_offset: 0.0526      # 1/m, added to 1/Z of the OAK-D depth (constant disparity error); set by fit_depth.py
+none: 0                    # "no measurement"; real values are encoded as 55..255
+lowest: 55
