@@ -52,13 +52,24 @@ def main():
     ego = cv2.imread(a.ego_mask, 0) > 127 if a.ego_mask else None
     sync = {"cuda": torch.cuda.synchronize, "mps": torch.mps.synchronize}.get(dev.type, lambda: None)
 
+    def net(im):
+        with torch.no_grad(): p = model(im)
+        p = p[0] if isinstance(p, (list, tuple)) else p
+        return non_max_suppression(p, a.box_thr, 0.7, max_det=300, end2end=bool(getattr(model, "end2end", False)))[0].cpu().numpy()
+
     def load(r):
         f = "%s/images/val/%s.jpg" % (a.data, r["image"]); return C.load7(f, C.sensor_path(f))
     by_seq = collections.defaultdict(list)
     for r in rows: by_seq[r["seq"]].append(r)
+    # runtime: one image, 30 passes warm-up, then 100 in one go (between disk reads the GPU clocks down and the times jump)
+    x = np.ascontiguousarray(load(rows[0])[..., ch].transpose(2, 0, 1)); T = []
+    for k in range(130 if dev.type == "cuda" else 12):
+        t = time.time(); net(torch.from_numpy(x)[None].to(dev).float() / 255); sync(); T.append(time.time() - t)
+    ms = 1000 * float(np.median(T[len(T) // 4:]))
+    print("%s: %.1f ms per image (upload, network, NMS)" % (name, ms), flush=True)
     for suf, how, sensor in variants(ch):
         for seq, rs in by_seq.items():
-            o = "%s/%s%s/%s" % (a.out, name, suf, seq); os.makedirs(o, exist_ok=True); T = []
+            o = "%s/%s%s/%s" % (a.out, name, suf, seq); os.makedirs(o, exist_ok=True); t0 = time.time()
             if ego is not None: cv2.imwrite(o + "/ego_mask.png", ego.astype(np.uint8) * 255)
             fd, ff = open(o + "/detections.csv.part", "w", newline=""), open(o + "/frames.csv.part", "w", newline="")
             wd, wf = csv.writer(fd), csv.writer(ff); wd.writerow(HEAD); wf.writerow(["stamp_ns", "lidar", "n_lidar", "n_dets", "T_map_cam"])
@@ -66,12 +77,8 @@ def main():
                 x = load(r)
                 if how: x[..., C.SENSORS[sensor]] = C.CFG["none"] if how == "none" else load(rs[(i + len(rs) // 2) % len(rs)])[..., C.SENSORS[sensor]]
                 H, W = x.shape[:2]; assert H % 32 == 0 and W % 32 == 0          # 1280x800: no padding needed
-                t = time.time()
                 im = torch.from_numpy(np.ascontiguousarray(x[..., ch].transpose(2, 0, 1)))[None].to(dev).float() / 255
-                with torch.no_grad(): p = model(im)
-                p = p[0] if isinstance(p, (list, tuple)) else p
-                d = non_max_suppression(p, a.box_thr, 0.7, max_det=300, end2end=bool(getattr(model, "end2end", False)))[0].cpu().numpy()
-                sync(); T.append(time.time() - t)
+                d = net(im)
                 dets = nms_per_class([dict(box=[float(min(max(v, 0), m)) for v, m in zip(b[:4], (W, H, W, H))], score=float(b[4]), cls=names[int(b[5])]) for b in d])
                 for q in dets:
                     x0, y0, x1, y1 = q["box"]; e = 0
@@ -81,9 +88,8 @@ def main():
                 wf.writerow([r["stamp_ns"], "live" if set(ch) & {3, 4, 5} else "none", 0, len(dets), ""])
             fd.close(); ff.close()
             for f in ("detections.csv", "frames.csv"): os.replace(o + "/" + f + ".part", o + "/" + f)
-            ms = 1000 * float(np.median(T[5:] or T))
-            json.dump(dict(model=name, key=info["key"], variant=suf, frames=len(rs), network_ms=ms, device=str(dev), detector_s_per_frame=ms / 1000, seconds=sum(T)), open(o + "/run.json", "w"), indent=1)
-            print("%-28s %s: %d images, %.1f ms per image (network incl. upload and NMS)" % (name + suf, seq, len(rs), ms), flush=True)
+            json.dump(dict(model=name, key=info["key"], variant=suf, frames=len(rs), network_ms=ms, device=str(dev), detector_s_per_frame=ms / 1000, seconds=time.time() - t0), open(o + "/run.json", "w"), indent=1)
+            print("%-28s %s: %d images" % (name + suf, seq, len(rs)), flush=True)
 
 
 if __name__ == "__main__":

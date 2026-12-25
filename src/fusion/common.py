@@ -98,7 +98,7 @@ class Grid:
 
 
 def encode(grid, raw):
-    """raw = dict from extract.py -> (H, W, 4) uint8: LiDAR range, intensity, height, depth."""
+    """raw = dict from extract_raw.py -> (H, W, 4) uint8: LiDAR range, intensity, height, depth."""
     s = np.zeros((grid.cam.H, grid.cam.W, 4), np.uint8)
     s[..., :3] = grid.lidar_channels(raw["P_cam"].astype(np.float64), raw["intensity"], raw["height"])
     if raw.get("depth") is not None:

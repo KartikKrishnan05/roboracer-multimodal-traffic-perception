@@ -3,6 +3,7 @@
 #   bash scripts/thor_sync.sh push     data + weights -> Thor (~4.5 GB the first time; rsync only sends what changed)
 #   bash scripts/thor_sync.sh push-train   only what training needs: dataset (1.7 GB) + yolo26s.pt (weak connection)
 #   bash scripts/thor_sync.sh pull     Thor ~/kartik/results/eval -> ~/thesis-local/thor/eval
+#   bash scripts/thor_sync.sh pull-fusion   sensor comparison A-E -> ~/thesis-local/thor/fusion
 #   DRY=1 bash scripts/thor_sync.sh push   only list what would be copied
 # Asks for the Thor password once (one shared ssh connection). Needs the TUM network / VPN like any Thor login.
 # Keep a connection open for hours (other tools can then reach the Thor without the password):
@@ -56,5 +57,9 @@ case "${1:-}" in
     mkdir -p "$L/thor"
     echo "-> results"; "${RS[@]}" --exclude 'smoke/' "$THOR:$K/results/eval" "$L/thor/"
     echo "pull done: $L/thor/eval" ;;
-  *) sed -n 2,6p "$0"; exit 1 ;;
+  pull-fusion)   # sensor comparison A-E (scripts/fusion.sh), without the smoke tests
+    mkdir -p "$L/thor"
+    "${RS[@]}" --exclude 'smoke/' --exclude 'last.pt' "$THOR:$K/results/fusion" "$L/thor/"
+    echo "pull done: $L/thor/fusion (table: eval/comparison.md)" ;;
+  *) sed -n 2,7p "$0"; exit 1 ;;
 esac
