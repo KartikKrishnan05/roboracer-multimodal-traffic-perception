@@ -54,6 +54,7 @@ def main():
     model, _ = load_checkpoint(a.run + "/weights/best.pt", device=dev)
     model = model.fuse(verbose=False).eval().float(); names = model.names
     assert model.model[0].conv.weight.shape[1] == len(ch)
+    assert model.model[-1].stride.tolist() == [8, 16, 32], "broken stride in the weights: %s" % model.model[-1].stride.tolist()
     ego = cv2.imread(a.ego_mask, 0) > 127 if a.ego_mask else None
     sync = {"cuda": torch.cuda.synchronize, "mps": torch.mps.synchronize}.get(dev.type, lambda: None)
 

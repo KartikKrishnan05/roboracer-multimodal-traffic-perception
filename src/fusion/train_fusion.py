@@ -117,6 +117,30 @@ class FusionTrainer(DetectionTrainer):
                              prefix=colorstr("%s: " % mode), task="detect", data=self.data,
                              fraction=self.args.fraction if mode == "train" else 1.0, select=self.ch, dark=self.dark and mode == "train")
 
+    # 2026-12-28 (job 109): the EMA copy of the model once came out with head stride 0 instead of 8 / 16 / 32. All its boxes
+    # were 0, mAP 0, while the training itself looked normal. Cause not found, so: compare the copy with the model once,
+    # and check the stride before every validation. The stride is a constant of the architecture, so repairing it is exact.
+    def _setup_train(self):
+        super()._setup_train()
+        self.fix_stride("setup")
+        if not self.args.resume:
+            a, b = self.model.state_dict(), self.ema.ema.state_dict()
+            bad = [k for k in a if not torch.equal(a[k], b[k])]
+            assert not bad, "the EMA copy differs from the model: %s" % bad[:5]
+            LOGGER.info("EMA copy checked: %d tensors equal, stride %s" % (len(a), self.ema.ema.model[-1].stride.tolist()))
+
+    def fix_stride(self, when):
+        for name, m in (("model", self.model), ("EMA", self.ema.ema)):
+            h = m.model[-1]
+            if h.stride.tolist() != [8.0, 16.0, 32.0]:
+                LOGGER.warning("STRIDE REPAIRED (%s, %s): was %s" % (name, when, h.stride.tolist()))
+                h.stride = torch.tensor([8.0, 16.0, 32.0], device=h.stride.device)
+                h.shape = None                                              # anchors and strides are rebuilt
+
+    def validate(self):
+        self.fix_stride("epoch %d" % (self.epoch + 1))
+        return super().validate()
+
     def get_model(self, cfg=None, weights=None, verbose=True):
         m = DetectionModel(cfg, nc=self.data["nc"], ch=len(self.ch), verbose=verbose and RANK == -1)
         m = self.set_model_names_for_load(m)

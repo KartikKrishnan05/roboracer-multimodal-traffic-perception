@@ -7,7 +7,8 @@ F=${RESULTS_DIR:-/results}/fusion; [ -n "${SMOKE:-}" ] && F=$F/smoke
 R=$F/dark; PY=${PYTHON:-python}; EGO=${EGO_MASK:-${DATA_DIR:-/data/roboracer}/ego_mask.png}
 cd "${CODE_DIR:-/workspace/code}/src/fusion"; mkdir -p "$R/train" "$R/cache"
 score() { $PY predict_fusion.py --run "$1" --data "$D" --out "$R/cache" --ego_mask "$EGO" --device "${DEVICE:-0}" --dark; }
-if [ "$KEY" = base ]; then
+if [ "$KEY" = base ] && [ -f "$R/cache/fusion_B_s1_k1024_swap_lidar/cartrip4/frames.csv" ]; then echo "base models scored earlier"
+elif [ "$KEY" = base ]; then
   for m in fusion_A fusion_B fusion_C fusion_A_s1 fusion_B_s1; do [ -f "$F/train/$m/weights/best.pt" ] && score "$F/train/$m"; done
 else
   NAME=dark_$KEY; [ "$SEED" = 0 ] || NAME=${NAME}_s$SEED
