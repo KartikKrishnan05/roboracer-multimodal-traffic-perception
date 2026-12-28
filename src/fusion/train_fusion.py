@@ -25,6 +25,7 @@ from ultralytics.nn.tasks import DetectionModel
 from ultralytics.utils import LOGGER, RANK, colorstr
 
 import common as C
+from dark import Darken
 
 FILL = 114                                   # what Ultralytics writes into empty areas
 STEPS_PER_LOG = (255 - C.CFG["lowest"]) / np.log(C.CFG["max_range_m"] / C.CFG["min_range_m"])
@@ -72,8 +73,8 @@ class Select:
 
 
 class FusionDataset(YOLODataset):
-    def __init__(self, *a, select, **k):
-        self.select = select
+    def __init__(self, *a, select, dark=False, **k):
+        self.select, self.dark = select, dark
         super().__init__(*a, **k)
 
     def _load_source(self, i):
@@ -86,7 +87,7 @@ class FusionDataset(YOLODataset):
             t = [Mosaic(self, imgsz=self.imgsz, p=m), FixFill(),
                  Warp(degrees=hyp.degrees, translate=hyp.translate, scale=hyp.scale, shear=hyp.shear,
                       perspective=hyp.perspective, size=(self.imgsz, self.imgsz)),
-                 RgbHSV(hgain=hyp.hsv_h, sgain=hyp.hsv_s, vgain=hyp.hsv_v),
+                 RgbHSV(hgain=hyp.hsv_h, sgain=hyp.hsv_s, vgain=hyp.hsv_v), *([Darken()] if self.dark else []),
                  RandomFlip(direction="vertical", p=hyp.flipud), RandomFlip(direction="horizontal", p=hyp.fliplr)]
         else:
             t = [LetterBox(new_shape=(self.imgsz, self.imgsz), scaleup=False), FixFill()]
@@ -103,7 +104,7 @@ def init_first_layer(model, src, ch):
 
 
 class FusionTrainer(DetectionTrainer):
-    key = "A"
+    key, dark = "A", False
 
     @property
     def ch(self):
@@ -114,7 +115,7 @@ class FusionTrainer(DetectionTrainer):
         return FusionDataset(img_path=img_path, imgsz=self.args.imgsz, batch_size=batch, augment=mode == "train", hyp=self.args,
                              rect=mode == "val", cache=None, stride=gs, pad=0.0 if mode == "train" else 0.5,
                              prefix=colorstr("%s: " % mode), task="detect", data=self.data,
-                             fraction=self.args.fraction if mode == "train" else 1.0, select=self.ch)
+                             fraction=self.args.fraction if mode == "train" else 1.0, select=self.ch, dark=self.dark and mode == "train")
 
     def get_model(self, cfg=None, weights=None, verbose=True):
         m = DetectionModel(cfg, nc=self.data["nc"], ch=len(self.ch), verbose=verbose and RANK == -1)
@@ -151,6 +152,7 @@ def main():
     ap.add_argument("--workers", type=int, default=6); ap.add_argument("--device", default="0")
     ap.add_argument("--seed", type=int, default=0); ap.add_argument("--fraction", type=float, default=1.0)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--dark", action="store_true", help="half of the training images with simulated low light (dark.py)")
     a = ap.parse_args(); a.name = a.name or "fusion_" + a.key
     os.makedirs(a.project, exist_ok=True)
     yaml = "%s/data_%s.yaml" % (a.project, a.name)
@@ -160,9 +162,9 @@ def main():
     print("train settings:", json.dumps(kw), flush=True)
     if a.resume:
         kw["resume"] = kw["model"] = run + "/weights/last.pt"
-    FusionTrainer.key = a.key
+    FusionTrainer.key, FusionTrainer.dark = a.key, a.dark
     t0 = time.time(); tr = FusionTrainer(overrides=kw)
-    json.dump(dict(key=a.key, channels=C.MODELS[a.key], seed=a.seed, data=a.data, encoding=C.CFG), open(os.path.join(str(tr.save_dir), "fusion.json"), "w"), indent=1)
+    json.dump(dict(key=a.key, dark=a.dark, channels=C.MODELS[a.key], seed=a.seed, data=a.data, encoding=C.CFG), open(os.path.join(str(tr.save_dir), "fusion.json"), "w"), indent=1)
     assert os.path.abspath(str(tr.save_dir)) == os.path.abspath(run), "unexpected run folder %s" % tr.save_dir
     tr.train()
     print("training took %.2f h" % ((time.time() - t0) / 3600), flush=True)

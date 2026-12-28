@@ -44,6 +44,8 @@ bash scripts/thor_sync.sh pull-fusion
 | `train_fusion.py` | loader, augmentation and first layer for 3–7 channels |
 | `check_batches.py` | proof: A–E see the same pixels, no augmentation damages the sensor channels |
 | `predict_fusion.py` | detections on val + ablations (sensor removed / from another image) + runtime |
+| `bootstrap.py` | confidence intervals for the differences between the models |
+| `dark.py`, `dark_report.py` | low-light test: simulated darkness for RGB, table A / B with and without low-light training (`scripts/dark.sh`) |
 | `compare.py` | table A–E with `src/detection/eval_boxes.py` |
 
 Only val (cartrip4) is scored. drive1 and cartrip2 are the test drives: scripts refuse them.
